@@ -133,6 +133,14 @@ rejected with `409` and the current document, which the provider then adopts.
 Keep that check if you touch the route — it is what stops a second tab from
 silently overwriting the first.
 
+That check is also why `src/lib/save-queue.ts` sends one `PUT` at a time. The
+next revision only arrives with the response, so a second save sent while the
+first is in flight carries a stale one: the server answers `409`, the provider
+adopts a document without the edit just made, and on a slow connection a person
+conflicts with themselves. Do not send around the queue. Hiding the page flushes
+it, and `beforeunload` asks while anything is unsaved, because `keepalive` stops
+at 64 KiB and most farms are larger than that.
+
 `src/lib/field-data.ts` holds the shared shape and the sanitisers, and is
 deliberately isomorphic: no `node:fs`, no Leaflet, so the route, the store and
 the browser all validate against one definition. Anything reaching the store

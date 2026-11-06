@@ -23,6 +23,7 @@ import {
   type StoredDocument,
   type StoredField,
 } from "@/lib/field-data";
+import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
 import { type SoilAnalysis } from "@/lib/soil";
 import { defaultActivity, type ActivityItem } from "@/lib/team";
 
@@ -43,6 +44,11 @@ import { defaultActivity, type ActivityItem } from "@/lib/team";
 
 const ENDPOINT = "/api/data";
 const SAVE_DEBOUNCE_MS = 800;
+
+// Browsers refuse a `keepalive` request over 64 KiB; this leaves room for the
+// headers. A farm's document passes it long before it stops being an ordinary
+// save, so a larger one simply goes out as one.
+const KEEPALIVE_LIMIT_BYTES = 60 * 1024;
 
 // How many document states the undo stack keeps in each direction. A snapshot
 // shares the slice arrays that did not change, so a step costs the one list
@@ -188,7 +194,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   const skipNextHistoryRef = useRef(false);
 
   const revisionRef = useRef(0);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [saveQueue] = useState(() => createSaveQueue<Snapshot>({ delayMs: SAVE_DEBOUNCE_MS }));
   // Guards the save effect: it must not fire for the state that loading itself
   // installed, only for edits made afterwards.
   const skipNextSaveRef = useRef(false);
@@ -384,51 +390,41 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [canEdit, undo, redo]);
 
-  // Debounced write-back. Every edit anywhere in the document lands here.
-  useEffect(() => {
-    if (!ready) return;
-    if (!canEdit) return;
-    if (skipNextSaveRef.current) {
-      skipNextSaveRef.current = false;
-      return;
-    }
-
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(async () => {
-      // Built here rather than above, where the effect would rebuild it on
-      // every keystroke only for the debounce to throw all but the last one
-      // away. `toStoredField` copies each field's coordinate list, which a
-      // parcel is allowed five thousand points of.
+  // One save: the current revision goes out, and the outcome tells the queue
+  // what to do with anything edited in the meantime.
+  const sendSnapshot = useCallback(
+    async (snapshot: Snapshot, { urgent }: SendOptions): Promise<SaveOutcome> => {
+      // Built here rather than when the edit was made, where it would be rebuilt
+      // on every keystroke only for all but the last to be thrown away.
+      // `toStoredField` copies each field's coordinate list, which a parcel is
+      // allowed five thousand points of.
       const payload: FieldData = {
         ...emptyData(),
-        fields: fields.map(toStoredField),
-        groups,
-        soilAnalyses,
-        irrigationLogs,
-        fertilizerLogs,
-        protectionLogs,
-        activities,
+        ...snapshot,
+        fields: snapshot.fields.map(toStoredField),
       };
+      const body = JSON.stringify({ revision: revisionRef.current, data: payload });
 
       setStatus("saving");
       try {
         const response = await fetch(ENDPOINT, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ revision: revisionRef.current, data: payload }),
+          body,
+          keepalive: urgent && new Blob([body]).size < KEEPALIVE_LIMIT_BYTES,
         });
 
         if (response.status === 401 || response.status === 403) {
           // Signed out, or demoted to read-only, since the last write.
           await refreshSession();
-          const body = await response.json().catch(() => null);
+          const errorBody = await response.json().catch(() => null);
           setError(
-            typeof body?.error === "string"
-              ? body.error
+            typeof errorBody?.error === "string"
+              ? errorBody.error
               : "Your session has ended. Sign in again to keep working."
           );
           setStatus("error");
-          return;
+          return "failed";
         }
 
         if (response.status === 409) {
@@ -440,31 +436,55 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
           setReloadedFromServer(true);
           setError(null);
           setStatus("idle");
-          return;
+          return "adopted";
         }
 
         if (!response.ok) {
-          const body = await response.json().catch(() => null);
-          throw new Error(body?.error || `Server responded with ${response.status}.`);
+          const errorBody = await response.json().catch(() => null);
+          throw new Error(errorBody?.error || `Server responded with ${response.status}.`);
         }
 
         const document = (await response.json()) as StoredDocument;
         revisionRef.current = document.revision;
         setError(null);
         setStatus("idle");
+        return "saved";
       } catch (saveError) {
         console.error("Could not save field data:", saveError);
         setError(saveError instanceof Error ? saveError.message : "Could not save changes.");
         setStatus("error");
+        return "failed";
       }
-    }, SAVE_DEBOUNCE_MS);
+    },
+    [applyDocument, refreshSession]
+  );
 
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
+  useEffect(() => saveQueue.connect(sendSnapshot), [saveQueue, sendSnapshot]);
+
+  // Debounced write-back. Every edit anywhere in the document lands here.
+  useEffect(() => {
+    if (!ready) return;
+    if (!canEdit) {
+      saveQueue.clear();
+      return;
+    }
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    saveQueue.offer({
+      fields,
+      groups,
+      soilAnalyses,
+      irrigationLogs,
+      fertilizerLogs,
+      protectionLogs,
+      activities,
+    });
   }, [
     ready,
     canEdit,
+    saveQueue,
     fields,
     groups,
     soilAnalyses,
@@ -472,22 +492,45 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     fertilizerLogs,
     protectionLogs,
     activities,
-    applyDocument,
-    refreshSession,
   ]);
+
+  // Signing out unmounts this, and a save after that could only answer 401.
+  useEffect(() => () => saveQueue.clear(), [saveQueue]);
+
+  // Leaving the page should not cost the last edit. Hiding is the signal that
+  // works everywhere, phones included, so that is where the write goes out. It
+  // is best effort for a large farm: `keepalive` has a size limit, and without
+  // it a closing page can cancel the request. So if anything is still unsaved
+  // when the page is about to close, the browser asks first.
+  useEffect(() => {
+    const flushNow = () => saveQueue.flush({ urgent: true });
+    const handleVisibility = () => {
+      if (window.document.visibilityState === "hidden") flushNow();
+    };
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!saveQueue.hasUnsaved()) return;
+      flushNow();
+      event.preventDefault();
+    };
+
+    window.document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("pagehide", flushNow);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("pagehide", flushNow);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [saveQueue]);
 
   const retry = useCallback(() => {
     if (ready) {
-      // A failed save still has the edits in state; nudging the effect retries.
-      // The nudge is a new array over the same fields, so it must not be
-      // recorded as a change somebody could undo.
-      skipNextHistoryRef.current = true;
-      setStatus("idle");
-      setFields((prev) => [...prev]);
+      // A failed save is still held by the queue.
+      saveQueue.flush();
     } else {
       setLoadToken((token) => token + 1);
     }
-  }, [ready]);
+  }, [ready, saveQueue]);
 
   const dismissReloadNotice = useCallback(() => setReloadedFromServer(false), []);
 
