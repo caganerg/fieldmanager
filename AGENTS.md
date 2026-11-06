@@ -102,6 +102,11 @@ tool buttons are neutral. Surfaces are separated by hairlines, so no gradients,
 no blur, and the shadow scale is deliberately flat. `FIELD_COLORS` in
 `map-constants.ts` are earth tones for the same reason.
 
+A field's chosen `color` is only the marker beside its name in the side panel.
+On the map a parcel is coloured by `harvestColor`, from how close its harvest
+is, and a chosen colour does not override that: the map stays readable as a
+harvest calendar.
+
 `MapFraming` in `Map.tsx` is what keeps the map on the land: it frames the
 fields when they arrive and when a group is picked, goes to a parcel when one is
 selected, and watches the container, because the side panel narrows the map

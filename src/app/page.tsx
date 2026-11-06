@@ -922,6 +922,7 @@ function Dashboard() {
                     <Palette className="w-3.5 h-3.5" />
                     {t.fieldColor}
                   </Label>
+                  <p className="text-xs text-zinc-500">{t.fieldColorHint}</p>
                   <div className="flex flex-wrap gap-2">
                     {FIELD_COLORS.map(preset => (
                       <button

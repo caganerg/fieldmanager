@@ -88,7 +88,8 @@ export const t = {
   cropPlaceholder: "Örn. buğday, mısır, ayçiçeği",
   plantDate: "Ekim tarihi",
   harvestDate: "Tahmini hasat tarihi",
-  fieldColor: "Tarla rengi",
+  fieldColor: "Panel rengi",
+  fieldColorHint: "Yalnızca sol paneldeki işareti değiştirir. Tarlanın haritadaki rengini hasat tarihi belirler.",
   colorCustom: "Özel renk",
   colorRemove: "Rengi kaldır",
 

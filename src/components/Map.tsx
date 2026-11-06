@@ -25,7 +25,7 @@ L.Marker.prototype.options.icon = defaultIcon;
 import { getPolygonArea } from "@/lib/geo";
 import { formatDecares } from "@/lib/irrigation";
 import { t } from "@/lib/translations";
-import { DEFAULT_CENTER, FIELD_COLOR_DEFAULT } from "@/lib/map-constants";
+import { DEFAULT_CENTER, FIELD_COLOR_DEFAULT, harvestColor } from "@/lib/map-constants";
 
 export interface FieldPolygon {
   id: string;
@@ -45,30 +45,11 @@ L.drawLocal.draw.handlers.polygon.tooltip = {
   end: t.drawTooltips.finish,
 };
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
 // Midnight of the current day, in epoch milliseconds
 function startOfTodayMs(): number {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   return now.getTime();
-}
-
-// A colour somebody chose wins. Otherwise a parcel is the house green until its
-// harvest is close, which is the one thing worth seeing from across the map.
-// `todayMs` is passed in so it is computed once per render instead of once per field.
-function getFieldColor(field: FieldPolygon, todayMs: number): string {
-  if (field.color) return field.color;
-  if (!field.harvestDate) return FIELD_COLOR_DEFAULT;
-
-  const harvest = new Date(field.harvestDate);
-  harvest.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.ceil((harvest.getTime() - todayMs) / MS_PER_DAY);
-
-  if (diffDays <= 0) return '#b4532a';    // Brick — harvest day passed or today
-  if (diffDays <= 15) return '#b08d2e';   // Ochre — 1-15 days left
-  return FIELD_COLOR_DEFAULT;             // Still plenty of time
 }
 
 interface MapProps {
@@ -140,7 +121,7 @@ export default function Map({
 
       {/* Existing Fields */}
       {fields.map((field) => {
-        const color = getFieldColor(field, todayMs);
+        const color = harvestColor(field.harvestDate, todayMs);
         const isSelected = selectedFieldId === field.id;
         return (
           <Polygon
