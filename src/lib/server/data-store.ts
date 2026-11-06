@@ -1,118 +1,215 @@
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import {
-  emptyDocument,
+  DATA_VERSION,
   sanitizeData,
-  sanitizeDocument,
   type FieldData,
   type StoredDocument,
 } from "@/lib/field-data";
+import { dataDir, openDatabase } from "@/lib/server/sqlite";
 
 /**
- * Field data lives in a single JSON file on the machine the app is installed
- * on. A file rather than a database because the app deploys as one long-running
- * process (see README) and the whole dataset is a few hundred polygons: one
- * file is something the operator can back up with `cp` and read with `less`,
- * and it adds no dependency and no setup step beyond a writable directory.
+ * Field data lives in a SQLite database on the machine the app is installed on.
  *
- * Only ever import this from a route handler or another server module — it
- * touches the filesystem and would break a client bundle.
+ * The client still reads and writes the document whole, so a save replaces every
+ * slice inside one transaction. What the tables add is that the revision check
+ * and the write are one atomic step, and that a record is a row a future
+ * per-record endpoint can touch on its own.
  *
- * `FIELDMANAGER_DATA_DIR` picks the directory; it defaults to `./data` next to
- * the project so a fresh clone works with no configuration at all.
+ * Only ever import this from a route handler or another server module.
  */
 
-const FILE_NAME = "fieldmanager.json";
-
-export function dataDir(): string {
-  const configured = (process.env.FIELDMANAGER_DATA_DIR || "").trim();
-  return configured ? path.resolve(configured) : path.join(process.cwd(), "data");
-}
-
-function dataFile(): string {
-  return path.join(dataDir(), FILE_NAME);
-}
+const FILE_NAME = "fieldmanager.db";
 
 /**
- * Writes are serialised through this chain. Two requests landing together would
- * otherwise both read the same revision and the slower one would silently undo
- * the faster one.
+ * Append-only; see `openDatabase`.
+ *
+ * Every slice carries `position` because the document's arrays are ordered and
+ * the client draws them in array order: the activity log is newest-first by
+ * position, and nothing sorts it on the way to the screen. Sorting by timestamp
+ * instead is not the same thing, since two entries can share a millisecond.
+ *
+ * There are no foreign keys between slices on purpose. A record keeps its
+ * `field_id` and `field_name` after the field is deleted — that denormalisation
+ * is how it still reads correctly — and a field may name a group that is gone.
  */
-let writeQueue: Promise<unknown> = Promise.resolve();
+const MIGRATIONS = [
+  `
+  CREATE TABLE document (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    revision   INTEGER NOT NULL,
+    updated_at TEXT    NOT NULL
+  );
+  INSERT INTO document (id, revision, updated_at)
+    VALUES (1, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
 
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = writeQueue.then(task, task);
-  // Keep the chain alive even if this task rejects.
-  writeQueue = result.catch(() => undefined);
-  return result;
+  CREATE TABLE fields (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    coordinates TEXT NOT NULL,
+    crop_type TEXT, plant_date TEXT, harvest_date TEXT, group_id TEXT, color TEXT
+  );
+  CREATE TABLE field_groups (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    name TEXT NOT NULL
+  );
+  CREATE TABLE soil_analyses (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    field_id TEXT NOT NULL, field_name TEXT NOT NULL,
+    sample_date TEXT NOT NULL, depth TEXT NOT NULL, lab TEXT NOT NULL,
+    texture TEXT NOT NULL, notes TEXT NOT NULL,
+    ph TEXT NOT NULL, ec TEXT NOT NULL, lime TEXT NOT NULL,
+    organic_matter TEXT NOT NULL, phosphorus TEXT NOT NULL,
+    potassium TEXT NOT NULL, nitrogen TEXT NOT NULL,
+    iron TEXT NOT NULL, zinc TEXT NOT NULL,
+    manganese TEXT NOT NULL, copper TEXT NOT NULL
+  );
+  CREATE TABLE irrigation_logs (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    field_id TEXT NOT NULL, field_name TEXT NOT NULL,
+    date TEXT NOT NULL,
+    area_sqm REAL NOT NULL, water_m3 REAL NOT NULL,
+    method TEXT NOT NULL, next_date TEXT NOT NULL
+  );
+  CREATE TABLE fertilizer_logs (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    field_name TEXT NOT NULL,
+    date TEXT NOT NULL, type TEXT NOT NULL, amount TEXT NOT NULL
+  );
+  CREATE TABLE protection_logs (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    field_id TEXT NOT NULL, field_name TEXT NOT NULL,
+    status TEXT NOT NULL, date TEXT NOT NULL, method TEXT NOT NULL,
+    agent TEXT NOT NULL, target TEXT NOT NULL,
+    dose TEXT NOT NULL, notes TEXT NOT NULL
+  );
+  CREATE TABLE activities (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    user TEXT NOT NULL, action TEXT NOT NULL,
+    timestamp REAL NOT NULL, type TEXT
+  );
+  `,
+];
+
+interface Slice<K extends keyof FieldData> {
+  key: K;
+  table: string;
+  /** Property names; the column is the same name in snake case. */
+  properties: readonly Extract<keyof FieldData[K][number], string>[];
 }
 
-async function loadDocument(): Promise<StoredDocument> {
-  try {
-    const raw = await readFile(dataFile(), "utf8");
-    return sanitizeDocument(JSON.parse(raw));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    // A missing file is the normal first-run state, not a failure.
-    if (code === "ENOENT") return emptyDocument();
-    if (error instanceof SyntaxError) {
-      // Refuse rather than silently starting over: the operator still has the
-      // file and can fix or restore it.
-      throw new Error(`Data file at ${dataFile()} is not valid JSON.`);
-    }
-    throw error;
+const SLICES = [
+  {
+    key: "fields",
+    table: "fields",
+    properties: ["id", "name", "coordinates", "cropType", "plantDate", "harvestDate", "groupId", "color"],
+  } satisfies Slice<"fields">,
+  { key: "groups", table: "field_groups", properties: ["id", "name"] } satisfies Slice<"groups">,
+  {
+    key: "soilAnalyses",
+    table: "soil_analyses",
+    properties: [
+      "id", "fieldId", "fieldName", "sampleDate", "depth", "lab", "texture", "notes", "ph", "ec",
+      "lime", "organicMatter", "phosphorus", "potassium", "nitrogen", "iron", "zinc", "manganese",
+      "copper",
+    ],
+  } satisfies Slice<"soilAnalyses">,
+  {
+    key: "irrigationLogs",
+    table: "irrigation_logs",
+    properties: ["id", "fieldId", "fieldName", "date", "areaSqm", "waterM3", "method", "nextDate"],
+  } satisfies Slice<"irrigationLogs">,
+  {
+    key: "fertilizerLogs",
+    table: "fertilizer_logs",
+    properties: ["id", "fieldName", "date", "type", "amount"],
+  } satisfies Slice<"fertilizerLogs">,
+  {
+    key: "protectionLogs",
+    table: "protection_logs",
+    properties: [
+      "id", "fieldId", "fieldName", "status", "date", "method", "agent", "target", "dose", "notes",
+    ],
+  } satisfies Slice<"protectionLogs">,
+  {
+    key: "activities",
+    table: "activities",
+    properties: ["id", "user", "action", "timestamp", "type"],
+  } satisfies Slice<"activities">,
+] as const;
+
+/** The polygon is read and written whole, so it stays one value. */
+const JSON_PROPERTIES = new Set<string>(["coordinates"]);
+
+function columnName(property: string): string {
+  // `waterM3` is `water_m3`, not `water_m_3`: only letters start a word.
+  return property.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+function database() {
+  return openDatabase(FILE_NAME, MIGRATIONS);
+}
+
+type Row = Record<string, unknown>;
+
+function toRecord(row: Row, properties: readonly string[]): Record<string, unknown> {
+  const record: Record<string, unknown> = {};
+  for (const property of properties) {
+    const value = row[columnName(property)];
+    // A NULL is an optional that was empty, and those stay out of the JSON.
+    if (value === null) continue;
+    record[property] = JSON_PROPERTIES.has(property) ? JSON.parse(value as string) : value;
   }
+  return record;
+}
+
+function toParameter(record: Record<string, unknown>, property: string): string | number | null {
+  const value = record[property];
+  if (value === undefined) return null;
+  return JSON_PROPERTIES.has(property) ? JSON.stringify(value) : (value as string | number);
+}
+
+function readAll(): StoredDocument {
+  const db = database();
+  const { revision, updated_at: updatedAt } = db
+    .query("SELECT revision, updated_at FROM document WHERE id = 1")
+    .get() as { revision: number; updated_at: string };
+
+  const document: Record<string, unknown> = { version: DATA_VERSION, revision, updatedAt };
+  for (const { key, table, properties } of SLICES) {
+    const rows = db.query(`SELECT * FROM ${table} ORDER BY position`).all() as Row[];
+    document[key] = rows.map((row) => toRecord(row, properties));
+  }
+  return document as unknown as StoredDocument;
 }
 
 /**
- * The last parsed document, keyed by what the file looked like when it was
- * read. Parsing and sanitising a farm's worth of polygons on every request was
- * the bulk of the work in answering one.
- *
- * The key is the file's own mtime and size rather than a flag this module sets,
- * so an operator editing the JSON by hand is picked up on the next request. A
- * write here drops the entry as well, which covers the ordinary case without
- * waiting for a stat to disagree.
- */
-let cache: { mtimeMs: number; size: number; document: StoredDocument } | null = null;
-
-/**
- * The stored document. The result is shared between callers and **must not be
- * mutated** — sort or filter a copy. `saveData` builds a fresh document rather
- * than editing this one.
+ * The stored document. Each call builds its own, so a caller may do what it
+ * likes with the result.
  */
 export async function readDocument(): Promise<StoredDocument> {
-  let stats: Awaited<ReturnType<typeof stat>>;
-  try {
-    stats = await stat(dataFile());
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return emptyDocument();
-    throw error;
-  }
-
-  const cached = cache;
-  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
-    return cached.document;
-  }
-
-  const document = await loadDocument();
-  cache = { mtimeMs: stats.mtimeMs, size: stats.size, document };
-  return document;
+  return database().transaction(readAll).deferred();
 }
 
-async function writeDocument(document: StoredDocument): Promise<void> {
-  const directory = dataDir();
-  await mkdir(directory, { recursive: true });
-  // Write beside the target and rename over it, so a crash mid-write leaves the
-  // previous file intact instead of a half-written one.
-  const target = path.join(directory, FILE_NAME);
-  const temporary = path.join(directory, `.${FILE_NAME}.${process.pid}.tmp`);
-  await writeFile(temporary, JSON.stringify(document, null, 2), { mode: 0o600 });
-  await rename(temporary, target);
-  // The file this process just wrote is the file on disk; whatever was cached
-  // describes the one before it.
-  cache = null;
+function replaceSlices(data: FieldData): void {
+  const db = database();
+  for (const { key, table, properties } of SLICES) {
+    db.run(`DELETE FROM ${table}`);
+    const columns = properties.map((property) => `"${columnName(property)}"`).join(", ");
+    const placeholders = properties.map(() => "?").join(", ");
+    // Sanitising does not remove repeated ids, and a client bug that sends one
+    // should cost that repeat rather than refuse the whole farm's save.
+    const insert = db.query(
+      `INSERT INTO ${table} (position, ${columns}) VALUES (?, ${placeholders})
+       ON CONFLICT (id) DO NOTHING`
+    );
+    (data[key] as object[]).forEach((record, position) => {
+      insert.run(
+        position,
+        ...properties.map((property) => toParameter(record as Record<string, unknown>, property))
+      );
+    });
+  }
 }
 
 export interface SaveResult {
@@ -122,29 +219,33 @@ export interface SaveResult {
 
 /**
  * Replaces the stored data. `baseRevision` is the revision the caller read
- * before editing; if the file has moved on since, nothing is written and the
+ * before editing; if the database has moved on since, nothing is written and the
  * current document comes back so the caller can reconcile.
  */
-export function saveData(data: unknown, baseRevision: number): Promise<SaveResult> {
-  return enqueue(async () => {
-    const current = await readDocument();
-    if (current.revision !== baseRevision) {
-      return { ok: false, document: current };
-    }
-    const document: StoredDocument = {
-      version: current.version,
-      revision: current.revision + 1,
-      updatedAt: new Date().toISOString(),
-      ...sanitizeData(data),
-    };
-    await writeDocument(document);
-    return { ok: true, document };
-  });
+export async function saveData(data: unknown, baseRevision: number): Promise<SaveResult> {
+  const sanitized = sanitizeData(data);
+  const db = database();
+  // IMMEDIATE takes the write lock before the revision is read, so the check
+  // cannot be overtaken by another writer.
+  return db
+    .transaction((): SaveResult => {
+      const { revision } = db.query("SELECT revision FROM document WHERE id = 1").get() as {
+        revision: number;
+      };
+      if (revision !== baseRevision) return { ok: false, document: readAll() };
+
+      replaceSlices(sanitized);
+      db.query(
+        "UPDATE document SET revision = revision + 1, updated_at = ? WHERE id = 1"
+      ).run(new Date().toISOString());
+      return { ok: true, document: readAll() };
+    })
+    .immediate();
 }
 
 /** Where the data is being kept, for start-up logging and error messages. */
 export function dataFileLocation(): string {
-  return dataFile();
+  return path.join(dataDir(), FILE_NAME);
 }
 
 export type { FieldData, StoredDocument };

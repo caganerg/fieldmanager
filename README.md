@@ -54,17 +54,18 @@ bun run start   # serve the production build
 bun run lint    # eslint
 bun run test    # the fixtures in shared/fixtures
 bun run typecheck   # tsc, on TypeScript 7 (see AGENTS.md)
+bun run backup <directory>   # a consistent copy of both databases
 ```
 
 ## 💾 Where Your Data Lives
 
 Fields, groups, soil analyses, irrigation, fertilization and crop protection
 records and the activity log are stored **on the server you install the app on**,
-in a single JSON file, and are only served to a browser that has signed in. The people are
-kept beside it in a second file — see [Accounts and Signing In](#-accounts-and-signing-in). The app writes it as you work — there is nothing to save,
-export or import by hand.
+in a SQLite database, and are only served to a browser that has signed in. The people are
+kept beside it in a second database — see [Accounts and Signing In](#-accounts-and-signing-in). The app writes it as you work — there is nothing to save,
+export or import by hand, and nothing to install: SQLite is built into Bun.
 
-By default the file is `./data/fieldmanager.json`, created on first save. Set
+By default the file is `./data/fieldmanager.db`, created on first use. Set
 `FIELDMANAGER_DATA_DIR` in `.env.local` to keep it somewhere else:
 
 ```bash
@@ -80,24 +81,35 @@ sudo chown "$USER" /var/lib/fieldmanager
 ```
 
 The directory must be writable by the user the app runs as (the `User=` in the
-systemd unit below). The file is written with `0600` permissions, and each save
-goes to a temporary file that is renamed over the target, so an interrupted
-write cannot leave a half-written file behind.
+systemd unit below). The databases are created with `0600` permissions, and each
+save is one transaction, so an interrupted write leaves the previous state in
+place.
 
 The people — their profile, role, field assignment and sign-in — are kept beside
-it in `fieldmanager-auth.json`, written the same way. Passwords are `scrypt`
-hashes rather than the passwords themselves, but the file is still the keys to
-the installation: it is created `0600` and there is no reason for anything but
-the app to read it.
+it in `fieldmanager-auth.db`. Passwords are `scrypt` hashes rather than the
+passwords themselves, but the file is still the keys to the installation: it is
+created `0600` and there is no reason for anything but the app to read it.
 
-**Backups** are a file copy — put this in a cron job or a systemd timer:
+Each database has `-wal` and `-shm` files beside it while the app runs. They are
+part of the data: the newest writes are in the `-wal` file.
+
+**Backups** are not a file copy for that reason: `cp` on the `.db` alone misses
+the newest writes. This writes one consistent, self-contained, dated file per
+database, and is safe while the app is running. Run it from the project
+directory, in a cron job or a systemd timer, with the same
+`FIELDMANAGER_DATA_DIR` the app has:
 
 ```bash
-cp /var/lib/fieldmanager/fieldmanager.json ~/backups/fieldmanager-$(date +%F).json
-cp /var/lib/fieldmanager/fieldmanager-auth.json ~/backups/fieldmanager-auth-$(date +%F).json
+bun run backup ~/backups
 ```
 
-Restoring is the same copy in reverse, with the app stopped.
+To restore, stop the app, delete the `-wal` and `-shm` files of the database you
+are restoring, copy the backup over the `.db`, and start it again:
+
+```bash
+rm -f /var/lib/fieldmanager/fieldmanager.db-wal /var/lib/fieldmanager/fieldmanager.db-shm
+cp ~/backups/fieldmanager-<date>.db /var/lib/fieldmanager/fieldmanager.db
+```
 
 Theme, the tools pinned to the header, the welcome dialog and which team member
 the session is acting as stay in the browser, since they describe that browser
@@ -131,9 +143,10 @@ FIELDMANAGER_ADMIN_PASSWORD='choose-something-long' bun run start
 
 Once accounts exist the variable is ignored, so it is safe to leave in a systemd
 unit — it will not reset a password you have changed. (To recover a lost
-administrator password, stop the app, delete `fieldmanager-auth.json` from the
-data directory and start it again: the seeding runs once more. That file holds
-only accounts and sessions, so the fields and records are untouched.)
+administrator password, stop the app, delete `fieldmanager-auth.db` and its
+`-wal` and `-shm` files from the data directory and start it again: the seeding
+runs once more. That database holds only accounts and sessions, so the fields and
+records are untouched.)
 
 ### The people on the farm
 

@@ -222,8 +222,8 @@ export async function buildSystemPrompt(
 
     // Water moves nutrients and leaches them, so the recent watering is context
     // for a dosage question even though nobody asked about irrigation.
-    // Copied before sorting: with no field selected this is the stored array
-    // itself, and `readDocument` hands the same document to the next request.
+    // Copied before sorting: with no field selected this is the document's own
+    // array, and the rest of this function reads it too.
     const irrigation = (
       field
         ? document.irrigationLogs.filter((log) => log.fieldId === field.id)

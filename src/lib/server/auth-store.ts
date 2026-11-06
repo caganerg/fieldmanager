@@ -1,11 +1,4 @@
-import {
-  createHash,
-  randomBytes,
-  randomUUID,
-  scrypt as scryptCallback,
-  timingSafeEqual,
-} from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -18,31 +11,68 @@ import {
   type AccountRole,
   type PublicAccount,
 } from "@/lib/auth";
-import { dataDir, dataFileLocation } from "@/lib/server/data-store";
+import { dataDir, openDatabase } from "@/lib/server/sqlite";
 
 /**
  * The people in a workspace — profile and credentials in one record — kept in
- * their own JSON file next to the field data.
+ * their own database next to the field data.
  *
- * A separate file rather than another slice of `fieldmanager.json` on purpose:
- * the field document is read and rewritten wholesale by every browser that is
- * signed in, and password hashes must never take that trip. Nothing here is
- * ever handed to a client except through `toPublicAccount`, which leaves the
- * hash behind.
+ * A separate file rather than more tables beside the fields on purpose: the
+ * field document is read and rewritten wholesale by every browser that is signed
+ * in, and password hashes must never be anywhere near that trip. It also means
+ * deleting this file is the documented way back from a lost administrator
+ * password, and that costs no field data. Nothing here is ever handed to a
+ * client except through `toPublicAccount`, which leaves the hash behind.
  *
- * An account without a `passwordHash` is a person who cannot sign in yet: the
- * team directory used to be a separate list, and this is what became of its
- * entries. Everything else about them — role, assigned fields — is the same
- * record the login uses.
+ * An account without a `passwordHash` is a person who cannot sign in yet. Every
+ * other thing about them — role, assigned fields — is the same record the login
+ * uses.
+ *
+ * Password hashing is deliberately slow and must stay outside the transactions
+ * here: they hold the write lock and block the process until they finish. So a
+ * function hashes first and checks second, inside the transaction, against
+ * whatever is true by then.
  *
  * Only import this from a route handler or another server module.
  */
 
-const FILE_NAME = "fieldmanager-auth.json";
-const AUTH_VERSION = 1;
+const FILE_NAME = "fieldmanager-auth.db";
+
+/** Append-only; see `openDatabase`. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    role TEXT NOT NULL,
+    assigned_field_ids TEXT NOT NULL,
+    password_hash TEXT NOT NULL DEFAULT '',
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_login_at TEXT
+  );
+  -- An empty username is a directory entry that cannot sign in, and there may be
+  -- many of those, so the rule only covers the ones that can.
+  CREATE UNIQUE INDEX accounts_username ON accounts (username) WHERE username <> '';
+
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_account ON sessions (account_id);
+  CREATE INDEX sessions_expiry ON sessions (expires_at);
+  `,
+];
 
 /** How long a browser stays signed in after logging in. */
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+const MAX_ACCOUNTS = 500;
 
 const scrypt = promisify(scryptCallback) as (
   password: string,
@@ -68,37 +98,22 @@ interface StoredAccount {
   lastLoginAt?: string;
 }
 
-interface StoredSession {
-  /** SHA-256 of the cookie value, so the file alone cannot be replayed. */
-  tokenHash: string;
-  accountId: string;
-  createdAt: string;
-  expiresAt: string;
+interface AccountRow {
+  id: string;
+  username: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  assigned_field_ids: string;
+  password_hash: string;
+  must_change_password: number;
+  created_at: string;
+  last_login_at: string | null;
 }
 
-interface AuthDocument {
-  version: number;
-  accounts: StoredAccount[];
-  sessions: StoredSession[];
-  /** Set once the team list from the old field document has been taken over. */
-  importedTeam?: boolean;
-}
-
-function authFile(): string {
-  return path.join(dataDir(), FILE_NAME);
-}
-
-/** Writes are serialised, exactly as in `data-store`: read, change, write. */
-let writeQueue: Promise<unknown> = Promise.resolve();
-
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
-  const result = writeQueue.then(task, task);
-  writeQueue = result.catch(() => undefined);
-  return result;
-}
-
-function emptyDocument(): AuthDocument {
-  return { version: AUTH_VERSION, accounts: [], sessions: [] };
+function database() {
+  return openDatabase(FILE_NAME, MIGRATIONS);
 }
 
 const MAX_ASSIGNED_FIELDS = 2000;
@@ -114,121 +129,94 @@ function sanitizeAssignedFields(value: unknown): string[] {
   return ids.includes(ALL_FIELDS) ? [ALL_FIELDS] : ids;
 }
 
-function sanitizeAccount(value: unknown): StoredAccount | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const source = value as Record<string, unknown>;
-  if (typeof source.id !== "string" || source.id === "") return null;
-  const text = (input: unknown, max: number) =>
-    typeof input === "string" ? input.slice(0, max) : "";
+function toAccount(row: AccountRow): StoredAccount {
   return {
-    id: source.id.slice(0, 64),
-    username: normalizeUsername(source.username),
-    name: text(source.name, 128),
-    email: text(source.email, 128),
-    phone: text(source.phone, 64),
+    id: row.id,
+    username: row.username,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
     // An unreadable role falls back to the least privileged one, never to admin.
-    role: isAccountRole(source.role) ? source.role : "viewer",
-    assignedFieldIds: sanitizeAssignedFields(source.assignedFieldIds),
-    passwordHash: typeof source.passwordHash === "string" ? source.passwordHash : "",
-    mustChangePassword: source.mustChangePassword === true,
-    createdAt: text(source.createdAt, 32) || new Date().toISOString(),
-    lastLoginAt: text(source.lastLoginAt, 32) || undefined,
+    role: isAccountRole(row.role) ? row.role : "viewer",
+    assignedFieldIds: JSON.parse(row.assigned_field_ids) as string[],
+    passwordHash: row.password_hash,
+    mustChangePassword: row.must_change_password === 1,
+    createdAt: row.created_at,
+    lastLoginAt: row.last_login_at ?? undefined,
   };
 }
 
-function sanitizeSession(value: unknown): StoredSession | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const source = value as Record<string, unknown>;
-  if (typeof source.tokenHash !== "string" || source.tokenHash === "") return null;
-  if (typeof source.accountId !== "string" || source.accountId === "") return null;
-  const expiresAt = typeof source.expiresAt === "string" ? source.expiresAt : "";
-  if (!expiresAt || Number.isNaN(Date.parse(expiresAt))) return null;
-  return {
-    tokenHash: source.tokenHash.slice(0, 128),
-    accountId: source.accountId.slice(0, 64),
-    createdAt:
-      typeof source.createdAt === "string" ? source.createdAt : new Date().toISOString(),
-    expiresAt,
+function findAccount(id: string): StoredAccount | null {
+  const row = database().query("SELECT * FROM accounts WHERE id = ?").get(id) as AccountRow | null;
+  return row ? toAccount(row) : null;
+}
+
+function usernameTaken(username: string, exceptId = ""): boolean {
+  return (
+    database()
+      .query("SELECT 1 FROM accounts WHERE username = ? AND id <> ?")
+      .get(username, exceptId) !== null
+  );
+}
+
+function adminCount(): number {
+  const { count } = database()
+    .query("SELECT COUNT(*) AS count FROM accounts WHERE role = 'admin'")
+    .get() as { count: number };
+  return count;
+}
+
+function accountCount(): number {
+  const { count } = database().query("SELECT COUNT(*) AS count FROM accounts").get() as {
+    count: number;
   };
+  return count;
 }
 
-function sanitizeDocument(value: unknown): AuthDocument {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return emptyDocument();
-  const source = value as Record<string, unknown>;
-  const accounts = Array.isArray(source.accounts)
-    ? source.accounts.slice(0, 500).map(sanitizeAccount).filter((a): a is StoredAccount => a !== null)
-    : [];
-  const now = Date.now();
-  const sessions = Array.isArray(source.sessions)
-    ? source.sessions
-        .slice(0, 5000)
-        .map(sanitizeSession)
-        .filter((s): s is StoredSession => s !== null && Date.parse(s.expiresAt) > now)
-    : [];
-  return {
-    version: AUTH_VERSION,
-    accounts,
-    sessions,
-    importedTeam: source.importedTeam === true,
-  };
+function insertAccount(account: StoredAccount): void {
+  database()
+    .query(
+      `INSERT INTO accounts (id, username, name, email, phone, role, assigned_field_ids,
+         password_hash, must_change_password, created_at, last_login_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      account.id,
+      account.username,
+      account.name,
+      account.email,
+      account.phone,
+      account.role,
+      JSON.stringify(account.assignedFieldIds),
+      account.passwordHash,
+      account.mustChangePassword ? 1 : 0,
+      account.createdAt,
+      account.lastLoginAt ?? null
+    );
 }
 
-async function readDocument(): Promise<AuthDocument> {
-  try {
-    const raw = await readFile(authFile(), "utf8");
-    return sanitizeDocument(JSON.parse(raw));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException)?.code;
-    if (code === "ENOENT") return emptyDocument();
-    if (error instanceof SyntaxError) {
-      // Refuse rather than start over: starting over would silently hand the
-      // installation back to the default admin password.
-      throw new Error(`Account file at ${authFile()} is not valid JSON.`);
-    }
-    throw error;
-  }
+function writeAccount(account: StoredAccount): void {
+  database()
+    .query(
+      `UPDATE accounts SET username = ?, name = ?, email = ?, phone = ?, role = ?,
+         assigned_field_ids = ?, password_hash = ?, must_change_password = ?
+       WHERE id = ?`
+    )
+    .run(
+      account.username,
+      account.name,
+      account.email,
+      account.phone,
+      account.role,
+      JSON.stringify(account.assignedFieldIds),
+      account.passwordHash,
+      account.mustChangePassword ? 1 : 0,
+      account.id
+    );
 }
 
-/**
- * The last parsed account file, keyed by what the file looked like when it was
- * read. `accountForToken` fronts every other route in the app, so without this
- * each request paid a `JSON.parse` and a `sanitizeDocument` that walks every
- * stored session.
- *
- * Only for callers that will not change what they are handed. Everything that
- * writes edits the document it read, so those keep using `readDocument` and go
- * to disk; the cost is paid on the rare path rather than the common one.
- */
-let snapshot: { mtimeMs: number; size: number; document: AuthDocument } | null = null;
-
-async function readSnapshot(): Promise<AuthDocument> {
-  let stats: Awaited<ReturnType<typeof stat>>;
-  try {
-    stats = await stat(authFile());
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return emptyDocument();
-    throw error;
-  }
-
-  const cached = snapshot;
-  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
-    return cached.document;
-  }
-
-  const document = await readDocument();
-  snapshot = { mtimeMs: stats.mtimeMs, size: stats.size, document };
-  return document;
-}
-
-async function writeDocument(document: AuthDocument): Promise<void> {
-  const directory = dataDir();
-  await mkdir(directory, { recursive: true });
-  const target = path.join(directory, FILE_NAME);
-  const temporary = path.join(directory, `.${FILE_NAME}.${process.pid}.tmp`);
-  await writeFile(temporary, JSON.stringify(document, null, 2), { mode: 0o600 });
-  await rename(temporary, target);
-  // What was cached describes the file this write just replaced.
-  snapshot = null;
+function endSessions(accountId: string): void {
+  database().query("DELETE FROM sessions WHERE account_id = ?").run(accountId);
 }
 
 async function hashPassword(password: string): Promise<string> {
@@ -276,137 +264,57 @@ export function toPublicAccount(account: StoredAccount, full = false): PublicAcc
 }
 
 /**
- * Creates the first administrator if the file has no accounts yet.
+ * Creates the first administrator if there are no accounts yet.
  *
  * The password is `FIELDMANAGER_ADMIN_PASSWORD` when the operator set one, and
  * the documented default otherwise. Landing on the default flags the account so
  * every sign-in asks for a new password until it is changed — the app is
  * reachable the moment it starts, and it keeps saying so until it is not.
+ *
+ * Cheap enough to run per request now that "are there accounts" is one query.
+ * Two first requests can both get past that check and both hash; the second
+ * check, inside the transaction, is what leaves one administrator.
  */
-async function ensureSeeded(): Promise<void> {
-  await enqueue(async () => {
-    const document = await readDocument();
-    if (document.accounts.length > 0) return;
+export async function ensureReady(): Promise<void> {
+  if (accountCount() > 0) return;
 
-    const configured = (process.env.FIELDMANAGER_ADMIN_PASSWORD || "").trim();
-    const password = configured || DEFAULT_ADMIN_PASSWORD;
-    document.accounts.push({
-      id: randomUUID(),
-      username: DEFAULT_ADMIN_USERNAME,
-      name: "Administrator",
-      email: "",
-      phone: "",
-      role: "admin",
-      assignedFieldIds: [ALL_FIELDS],
-      passwordHash: await hashPassword(password),
-      mustChangePassword: configured === "",
-      createdAt: new Date().toISOString(),
-    });
-    await writeDocument(document);
+  const configured = (process.env.FIELDMANAGER_ADMIN_PASSWORD || "").trim();
+  const password = configured || DEFAULT_ADMIN_PASSWORD;
+  const passwordHash = await hashPassword(password);
+
+  const created = database()
+    .transaction(() => {
+      if (accountCount() > 0) return false;
+      insertAccount({
+        id: randomUUID(),
+        username: DEFAULT_ADMIN_USERNAME,
+        name: "Administrator",
+        email: "",
+        phone: "",
+        role: "admin",
+        assignedFieldIds: [ALL_FIELDS],
+        passwordHash,
+        mustChangePassword: configured === "",
+        createdAt: new Date().toISOString(),
+      });
+      return true;
+    })
+    .immediate();
+
+  if (created) {
     console.info(
       configured
         ? `Field Manager: created the "${DEFAULT_ADMIN_USERNAME}" account with FIELDMANAGER_ADMIN_PASSWORD.`
         : `Field Manager: created the "${DEFAULT_ADMIN_USERNAME}" account with the default password "${DEFAULT_ADMIN_PASSWORD}". Change it after signing in.`
     );
-  });
-}
-
-/**
- * Takes over the team list an older version kept in the field document.
- *
- * Those entries were the same people this file now holds, minus a way to sign
- * in, so they come across as accounts without a password — an administrator can
- * give one out later. It runs once; the flag rather than "are there accounts
- * yet" is what stops it, since seeding always leaves one account behind.
- *
- * The field document is left alone. Its `users` key is simply no longer read,
- * and disappears the next time a browser saves.
- */
-async function importLegacyTeam(): Promise<void> {
-  await enqueue(async () => {
-    const document = await readDocument();
-    if (document.importedTeam) return;
-
-    let legacy: unknown[] = [];
-    try {
-      // Read straight from the file rather than through `readDocument`: the
-      // field document's sanitiser no longer knows about `users`, so going
-      // through it would hand back a document with the very key we came for
-      // already stripped.
-      const raw = JSON.parse(await readFile(dataFileLocation(), "utf8")) as Record<string, unknown>;
-      if (Array.isArray(raw.users)) legacy = raw.users;
-    } catch {
-      // No field document yet, or an unreadable one: nothing to take over, and
-      // the data route is where that gets reported. Either way this must not
-      // run again on every request.
-    }
-
-    let imported = 0;
-    for (const entry of legacy.slice(0, 500)) {
-      const source = entry as Record<string, unknown> | null;
-      if (!source || typeof source !== "object") continue;
-      const name = typeof source.name === "string" ? source.name.slice(0, 128) : "";
-      const email = typeof source.email === "string" ? source.email.slice(0, 128) : "";
-      if (!name) continue;
-      // The seed member every workspace was created with is not a person; the
-      // administrator account seeded here has already taken its place.
-      if (source.id === "u1" && name === "Guest" && email === "guest@fieldmanager.local") continue;
-      if (document.accounts.some((account) => account.name === name && account.email === email)) {
-        continue;
-      }
-
-      document.accounts.push({
-        id: randomUUID(),
-        username: "",
-        name,
-        email,
-        phone: typeof source.phone === "string" ? source.phone.slice(0, 64) : "",
-        role: isAccountRole(source.role) ? source.role : "viewer",
-        assignedFieldIds: sanitizeAssignedFields(source.assignedFieldIds),
-        passwordHash: "",
-        mustChangePassword: false,
-        createdAt: new Date().toISOString(),
-      });
-      imported += 1;
-    }
-
-    document.importedTeam = true;
-    await writeDocument(document);
-    if (imported > 0) {
-      console.info(
-        `Field Manager: moved ${imported} team member(s) from the field data into the account file. They have no sign-in until an administrator gives them one.`
-      );
-    }
-  });
-}
-
-/**
- * Everything the store must have done before it can answer a request.
- *
- * Both steps below decide they have nothing to do by reading the file, and both
- * take the write queue to do it — so calling this per request made every read
- * parse the account file twice more and queue behind whatever `scrypt` hash was
- * in flight. Neither can become true again once it is done, so the first run is
- * kept and shared. A failure is not kept: the next caller retries it.
- */
-let readyPromise: Promise<void> | null = null;
-
-export function ensureReady(): Promise<void> {
-  readyPromise ??= (async () => {
-    await ensureSeeded();
-    await importLegacyTeam();
-  })().catch((error) => {
-    readyPromise = null;
-    throw error;
-  });
-  return readyPromise;
+  }
 }
 
 export async function listAccounts(full = false): Promise<PublicAccount[]> {
   await ensureReady();
-  const document = await readSnapshot();
-  return document.accounts
-    .map((account) => toPublicAccount(account, full))
+  const rows = database().query("SELECT * FROM accounts").all() as AccountRow[];
+  return rows
+    .map((row) => toPublicAccount(toAccount(row), full))
     .sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username));
 }
 
@@ -423,34 +331,46 @@ export interface CreateAccountInput {
 
 export type StoreResult<T> = { ok: true; value: T } | { ok: false; error: string; status: number };
 
-export function createAccount(input: CreateAccountInput): Promise<StoreResult<PublicAccount>> {
-  return enqueue(async () => {
-    const document = await readDocument();
-    const username = normalizeUsername(input.username);
-    const password = input.password || "";
-    if (username && document.accounts.some((account) => account.username === username)) {
-      return { ok: false as const, error: "That username is already taken.", status: 409 };
-    }
-    if (document.accounts.length >= 500) {
-      return { ok: false as const, error: "Account limit reached.", status: 409 };
-    }
-    const account: StoredAccount = {
-      id: randomUUID(),
-      username,
-      name: input.name.slice(0, 128),
-      email: (input.email || "").slice(0, 128),
-      phone: (input.phone || "").slice(0, 64),
-      role: input.role,
-      assignedFieldIds: sanitizeAssignedFields(input.assignedFieldIds ?? [ALL_FIELDS]),
-      passwordHash: password ? await hashPassword(password) : "",
-      // Somebody else chose this password, so the owner is asked to replace it.
-      mustChangePassword: password !== "",
-      createdAt: new Date().toISOString(),
-    };
-    document.accounts.push(account);
-    await writeDocument(document);
-    return { ok: true as const, value: toPublicAccount(account, true) };
-  });
+const ONLY_ADMIN = {
+  ok: false as const,
+  error: "This is the only administrator; promote another account first.",
+  status: 409,
+};
+
+const USERNAME_TAKEN = {
+  ok: false as const,
+  error: "That username is already taken.",
+  status: 409,
+};
+
+export async function createAccount(input: CreateAccountInput): Promise<StoreResult<PublicAccount>> {
+  const username = normalizeUsername(input.username);
+  const password = input.password || "";
+  const passwordHash = password ? await hashPassword(password) : "";
+
+  return database()
+    .transaction((): StoreResult<PublicAccount> => {
+      if (username && usernameTaken(username)) return USERNAME_TAKEN;
+      if (accountCount() >= MAX_ACCOUNTS) {
+        return { ok: false, error: "Account limit reached.", status: 409 };
+      }
+      const account: StoredAccount = {
+        id: randomUUID(),
+        username,
+        name: input.name.slice(0, 128),
+        email: (input.email || "").slice(0, 128),
+        phone: (input.phone || "").slice(0, 64),
+        role: input.role,
+        assignedFieldIds: sanitizeAssignedFields(input.assignedFieldIds ?? [ALL_FIELDS]),
+        passwordHash,
+        // Somebody else chose this password, so the owner is asked to replace it.
+        mustChangePassword: password !== "",
+        createdAt: new Date().toISOString(),
+      };
+      insertAccount(account);
+      return { ok: true, value: toPublicAccount(account, true) };
+    })
+    .immediate();
 }
 
 export interface UpdateAccountInput {
@@ -464,121 +384,118 @@ export interface UpdateAccountInput {
   password?: string;
 }
 
-export function updateAccount(
+export async function updateAccount(
   id: string,
   input: UpdateAccountInput
 ): Promise<StoreResult<PublicAccount>> {
-  return enqueue(async () => {
-    const document = await readDocument();
-    const account = document.accounts.find((entry) => entry.id === id);
-    if (!account) return { ok: false as const, error: "No such account.", status: 404 };
+  const passwordHash = input.password ? await hashPassword(input.password) : "";
 
-    if (input.role && input.role !== account.role && account.role === "admin") {
-      // Demoting the last administrator would lock everybody out of account
-      // management with no way back except editing the file by hand.
-      const admins = document.accounts.filter((entry) => entry.role === "admin");
-      if (admins.length <= 1) {
-        return {
-          ok: false as const,
-          error: "This is the only administrator; promote another account first.",
-          status: 409,
-        };
-      }
-    }
+  return database()
+    .transaction((): StoreResult<PublicAccount> => {
+      const account = findAccount(id);
+      if (!account) return { ok: false, error: "No such account.", status: 404 };
 
-    if (input.username !== undefined) {
-      const username = normalizeUsername(input.username);
-      if (
-        username &&
-        document.accounts.some((entry) => entry.id !== id && entry.username === username)
-      ) {
-        return { ok: false as const, error: "That username is already taken.", status: 409 };
+      if (input.role && input.role !== account.role && account.role === "admin") {
+        // Demoting the last administrator would lock everybody out of account
+        // management with no way back except editing the database by hand.
+        if (adminCount() <= 1) return ONLY_ADMIN;
       }
-      account.username = username;
-      // Taking the username away takes the login with it; leaving a hash
-      // behind for a name nobody can type is just a stale secret.
-      if (!username) {
-        account.passwordHash = "";
-        account.mustChangePassword = false;
-        document.sessions = document.sessions.filter((session) => session.accountId !== id);
-      }
-    }
 
-    if (input.name !== undefined) account.name = input.name.slice(0, 128);
-    if (input.email !== undefined) account.email = input.email.slice(0, 128);
-    if (input.phone !== undefined) account.phone = input.phone.slice(0, 64);
-    if (input.role !== undefined) account.role = input.role;
-    if (input.assignedFieldIds !== undefined) {
-      account.assignedFieldIds = sanitizeAssignedFields(input.assignedFieldIds);
-    }
-    if (input.password) {
-      if (!account.username) {
-        return {
-          ok: false as const,
-          error: "Give this person a username before setting a password.",
-          status: 400,
-        };
-      }
-      account.passwordHash = await hashPassword(input.password);
-      account.mustChangePassword = true;
-      // A reset password ends the sessions the old one opened.
-      document.sessions = document.sessions.filter((session) => session.accountId !== id);
-    }
+      let sessionsEnd = false;
 
-    await writeDocument(document);
-    return { ok: true as const, value: toPublicAccount(account, true) };
-  });
+      if (input.username !== undefined) {
+        const username = normalizeUsername(input.username);
+        if (username && usernameTaken(username, id)) return USERNAME_TAKEN;
+        account.username = username;
+        // Taking the username away takes the login with it; leaving a hash
+        // behind for a name nobody can type is just a stale secret.
+        if (!username) {
+          account.passwordHash = "";
+          account.mustChangePassword = false;
+          sessionsEnd = true;
+        }
+      }
+
+      if (input.name !== undefined) account.name = input.name.slice(0, 128);
+      if (input.email !== undefined) account.email = input.email.slice(0, 128);
+      if (input.phone !== undefined) account.phone = input.phone.slice(0, 64);
+      if (input.role !== undefined) account.role = input.role;
+      if (input.assignedFieldIds !== undefined) {
+        account.assignedFieldIds = sanitizeAssignedFields(input.assignedFieldIds);
+      }
+      if (input.password) {
+        if (!account.username) {
+          return {
+            ok: false,
+            error: "Give this person a username before setting a password.",
+            status: 400,
+          };
+        }
+        account.passwordHash = passwordHash;
+        account.mustChangePassword = true;
+        // A reset password ends the sessions the old one opened.
+        sessionsEnd = true;
+      }
+
+      writeAccount(account);
+      if (sessionsEnd) endSessions(id);
+      return { ok: true, value: toPublicAccount(account, true) };
+    })
+    .immediate();
 }
 
-export function deleteAccount(id: string): Promise<StoreResult<true>> {
-  return enqueue(async () => {
-    const document = await readDocument();
-    const account = document.accounts.find((entry) => entry.id === id);
-    if (!account) return { ok: false as const, error: "No such account.", status: 404 };
-    if (account.role === "admin") {
-      const admins = document.accounts.filter((entry) => entry.role === "admin");
-      if (admins.length <= 1) {
-        return {
-          ok: false as const,
-          error: "This is the only administrator; promote another account first.",
-          status: 409,
-        };
-      }
-    }
-    document.accounts = document.accounts.filter((entry) => entry.id !== id);
-    document.sessions = document.sessions.filter((session) => session.accountId !== id);
-    await writeDocument(document);
-    return { ok: true as const, value: true as const };
-  });
+export async function deleteAccount(id: string): Promise<StoreResult<true>> {
+  return database()
+    .transaction((): StoreResult<true> => {
+      const account = findAccount(id);
+      if (!account) return { ok: false, error: "No such account.", status: 404 };
+      if (account.role === "admin" && adminCount() <= 1) return ONLY_ADMIN;
+      // Its sessions go with it: the foreign key cascades.
+      database().query("DELETE FROM accounts WHERE id = ?").run(id);
+      return { ok: true, value: true };
+    })
+    .immediate();
 }
 
 /**
  * Replaces an account's own password. The current one must be given, so a
  * borrowed browser cannot be turned into a permanent account takeover.
  */
-export function changeOwnPassword(
+export async function changeOwnPassword(
   id: string,
   currentPassword: string,
   newPassword: string,
   keepTokenHash: string | null
 ): Promise<StoreResult<PublicAccount>> {
-  return enqueue(async () => {
-    const document = await readDocument();
-    const account = document.accounts.find((entry) => entry.id === id);
-    if (!account) return { ok: false as const, error: "No such account.", status: 404 };
-    if (!(await verifyPassword(currentPassword, account.passwordHash))) {
-      return { ok: false as const, error: "Current password is not correct.", status: 403 };
-    }
-    account.passwordHash = await hashPassword(newPassword);
-    account.mustChangePassword = false;
-    // Every other browser signed in as this account is signed out; the one
-    // doing the changing stays.
-    document.sessions = document.sessions.filter(
-      (session) => session.accountId !== id || session.tokenHash === keepTokenHash
-    );
-    await writeDocument(document);
-    return { ok: true as const, value: toPublicAccount(account, true) };
-  });
+  const before = findAccount(id);
+  if (!before) return { ok: false, error: "No such account.", status: 404 };
+  const wrongPassword = {
+    ok: false as const,
+    error: "Current password is not correct.",
+    status: 403,
+  };
+  if (!(await verifyPassword(currentPassword, before.passwordHash))) return wrongPassword;
+  const passwordHash = await hashPassword(newPassword);
+
+  return database()
+    .transaction((): StoreResult<PublicAccount> => {
+      const account = findAccount(id);
+      if (!account) return { ok: false, error: "No such account.", status: 404 };
+      // The hash that was verified above may have been replaced while the new
+      // one was being computed, and the password given is then not current.
+      if (account.passwordHash !== before.passwordHash) return wrongPassword;
+
+      account.passwordHash = passwordHash;
+      account.mustChangePassword = false;
+      writeAccount(account);
+      // Every other browser signed in as this account is signed out; the one
+      // doing the changing stays.
+      database()
+        .query("DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?")
+        .run(id, keepTokenHash ?? "");
+      return { ok: true, value: toPublicAccount(account, true) };
+    })
+    .immediate();
 }
 
 /** Verifies credentials. Returns the account, or null for any failure. */
@@ -587,17 +504,19 @@ export async function authenticate(
   password: string
 ): Promise<PublicAccount | null> {
   await ensureReady();
-  const document = await readSnapshot();
   const wanted = normalizeUsername(username);
-  const account = wanted
-    ? document.accounts.find((entry) => entry.username === wanted && entry.passwordHash !== "")
-    : undefined;
-  if (!account) {
+  const row = wanted
+    ? (database()
+        .query("SELECT * FROM accounts WHERE username = ? AND password_hash <> ''")
+        .get(wanted) as AccountRow | null)
+    : null;
+  if (!row) {
     // Hash anyway, so a missing username does not answer faster than a wrong
     // password and become a way to enumerate accounts.
     await hashPassword(password);
     return null;
   }
+  const account = toAccount(row);
   if (!(await verifyPassword(password, account.passwordHash))) return null;
   return toPublicAccount(account, true);
 }
@@ -607,46 +526,42 @@ export interface IssuedSession {
   expiresAt: Date;
 }
 
-export function createSession(accountId: string): Promise<IssuedSession> {
-  return enqueue(async () => {
-    const document = await readDocument();
-    const token = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-    document.sessions.push({
-      tokenHash: hashToken(token),
-      accountId,
-      createdAt: new Date().toISOString(),
-      expiresAt: expiresAt.toISOString(),
-    });
-    const account = document.accounts.find((entry) => entry.id === accountId);
-    if (account) account.lastLoginAt = new Date().toISOString();
-    await writeDocument(document);
-    return { token, expiresAt };
-  });
+export async function createSession(accountId: string): Promise<IssuedSession> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const now = new Date();
+  const db = database();
+
+  db.transaction(() => {
+    // Nothing else removes a session that simply ran out.
+    db.query("DELETE FROM sessions WHERE expires_at <= ?").run(now.getTime());
+    db.query(
+      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
+    ).run(hashToken(token), accountId, now.toISOString(), expiresAt.getTime());
+    db.query("UPDATE accounts SET last_login_at = ? WHERE id = ?").run(now.toISOString(), accountId);
+  }).immediate();
+
+  return { token, expiresAt };
 }
 
 /** The account a cookie belongs to, or null if it is unknown or expired. */
 export async function accountForToken(token: string): Promise<PublicAccount | null> {
   if (!token) return null;
-  const document = await readSnapshot();
-  const tokenHash = hashToken(token);
-  const session = document.sessions.find((entry) => entry.tokenHash === tokenHash);
-  if (!session || Date.parse(session.expiresAt) <= Date.now()) return null;
-  const account = document.accounts.find((entry) => entry.id === session.accountId);
   // A login that has been taken away ends the session with it.
-  if (!account || account.passwordHash === "") return null;
-  return toPublicAccount(account, true);
+  const row = database()
+    .query(
+      `SELECT accounts.* FROM sessions
+       JOIN accounts ON accounts.id = sessions.account_id
+       WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+         AND accounts.password_hash <> ''`
+    )
+    .get(hashToken(token), Date.now()) as AccountRow | null;
+  return row ? toPublicAccount(toAccount(row), true) : null;
 }
 
-export function destroySession(token: string): Promise<void> {
-  return enqueue(async () => {
-    if (!token) return;
-    const document = await readDocument();
-    const tokenHash = hashToken(token);
-    const before = document.sessions.length;
-    document.sessions = document.sessions.filter((entry) => entry.tokenHash !== tokenHash);
-    if (document.sessions.length !== before) await writeDocument(document);
-  });
+export async function destroySession(token: string): Promise<void> {
+  if (!token) return;
+  database().query("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
 }
 
 export function sessionTokenHash(token: string): string {
@@ -655,5 +570,5 @@ export function sessionTokenHash(token: string): string {
 
 /** Where the accounts are being kept, for start-up logging and error messages. */
 export function authFileLocation(): string {
-  return authFile();
+  return path.join(dataDir(), FILE_NAME);
 }

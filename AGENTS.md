@@ -17,6 +17,7 @@ bun run start        # serve the production build
 bun run lint         # eslint
 bun run test         # the fixtures in shared/fixtures
 bun run typecheck    # tsc, on TypeScript 7
+bun run backup <dir> # a consistent copy of both databases
 bunx <tool>          # run a one-off CLI (instead of: npx <tool>)
 ```
 
@@ -87,10 +88,18 @@ The last state of that work is commit `a817de9`.
 ## Field data lives on the server
 
 Fields, groups, soil analyses, the irrigation, fertilization and crop protection
-records and the activity log are kept in one JSON file on the host, written
-through `src/app/api/data/route.ts` and `src/lib/server/data-store.ts`.
-`FIELDMANAGER_DATA_DIR` selects the directory and defaults to `./data`, which is
-gitignored.
+records and the activity log are kept in a SQLite database on the host,
+`fieldmanager.db`, written through `src/app/api/data/route.ts` and
+`src/lib/server/data-store.ts`. `FIELDMANAGER_DATA_DIR` selects the directory and
+defaults to `./data`, which is gitignored.
+
+`src/lib/server/sqlite.ts` opens both databases, through `bun:sqlite`: that is
+why the app needs the Bun runtime and not just Bun as a package manager, and why
+there is no database dependency. Migrations are append-only arrays in the two
+stores. Calls are synchronous, so a transaction cannot be interleaved — which is
+also why slow work, `scrypt` above all, must happen before one starts, with the
+check repeated inside it. WAL mode means the `.db` alone is not the data:
+`bun run backup` is the only safe copy of a running app, and `cp` is not.
 
 `src/components/FieldDataProvider.tsx` is the single client-side owner of that
 document: it loads once, hands the slices out through `useFieldData()`, and
@@ -117,7 +126,7 @@ themselves are **not** in this document — see below.
 
 There is no manual export or import, and no file-download or file-upload path.
 That was removed deliberately when the server store landed; the backup story is
-copying the JSON file, which is documented in `README.md`. Do not add it back.
+`bun run backup`, which is documented in `README.md`. Do not add it back.
 
 Writes are guarded by a `revision` counter: a `PUT` carrying a stale revision is
 rejected with `409` and the current document, which the provider then adopts.
@@ -129,21 +138,17 @@ deliberately isomorphic: no `node:fs`, no Leaflet, so the route, the store and
 the browser all validate against one definition. Anything reaching the store
 goes through `sanitizeData`.
 
-`readDocument` hands back a **shared, read-only document**. Parsing and
-sanitising a farm on every request was most of the work in answering one, so the
-result is cached against the file's own mtime and size; a write here drops the
-entry, and an operator editing the JSON by hand is caught by the stat. Sort or
-filter a copy — `[...document.irrigationLogs].sort(...)` — because the array you
-were handed is the one the next request gets too. `saveData` is safe by
-construction: it builds a new document rather than editing the one it read.
+A save still replaces every slice, because the client still sends the document
+whole; the check and the replacement are one `BEGIN IMMEDIATE` transaction.
+Every slice has a `position` column and reads `ORDER BY position`: the arrays are
+ordered, the client draws them in array order, and the activity log is
+newest-first by position with nothing sorting it on the way to the screen. Slices
+have no foreign keys between them on purpose, because a record outlives its
+field and keeps the denormalised name that says so.
 
-The same split exists in `auth-store`: `readSnapshot` is the cached reader
-behind `accountForToken`, `listAccounts` and `authenticate`, while everything
-that writes keeps using `readDocument` and goes to disk, because it edits the
-document it was handed. `ensureReady` is likewise a promise kept for the life of
-the process — seeding and the legacy-team import cannot come true again, and
-running them per request meant two extra reads and a turn through the write
-queue before every session check.
+`tests/store.test.ts` runs both stores against real databases, and it is the
+place for what `shared/fixtures` cannot reach: order, the revision check and the
+rules below.
 
 ## Accounts and sessions
 
@@ -153,11 +158,12 @@ the guest state the app opens in — never receives workspace data. Keep those
 checks if you touch the route; the rate limits next to them are damage control,
 not access control.
 
-Accounts live in their own file, `fieldmanager-auth.json`, in the same
+Accounts live in their own database, `fieldmanager-auth.db`, in the same
 `FIELDMANAGER_DATA_DIR`, written by `src/lib/server/auth-store.ts`. They are
 deliberately **not** a slice of the field document: that document is fetched and
 rewritten wholesale by every signed-in browser, and password hashes must never
-make that trip. Nothing from the store reaches a client except through
+make that trip, and deleting that one file is the documented way back from a lost
+administrator password. Nothing from the store reaches a client except through
 `toPublicAccount`.
 
 - `src/lib/auth.ts` is the isomorphic half — roles, the public account shape, the
@@ -185,10 +191,7 @@ field document as `UserMember` while credentials lived here; adding somebody to
 the farm meant adding them twice, and the two lists drifted. They are one record
 now: profile (name, email, phone, assigned fields) and sign-in (username,
 hash) on the same account. A person with no `passwordHash` is a
-directory entry who cannot sign in yet, which is what the old team entries
-became — `importLegacyTeam` moves them across once, reading the field file
-directly because `sanitizeData` no longer knows the `users` key. Do not
-reintroduce a second list.
+directory entry who cannot sign in yet. Do not reintroduce a second list.
 
 An account has no presence or availability field. There used to be a `status`
 — online / in field / on leave / offline — set by hand in the account form and

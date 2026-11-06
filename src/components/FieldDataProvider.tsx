@@ -49,15 +49,6 @@ const SAVE_DEBOUNCE_MS = 800;
 // that did rather than a copy of the whole farm.
 const HISTORY_LIMIT = 50;
 
-// Records these modules kept in localStorage before the server store existed.
-// They are adopted once and then removed; see `migrateLocalRecords`.
-const LEGACY_KEYS = {
-  soilAnalyses: "fieldmanager-soil-analyses",
-  irrigationLogs: "fieldmanager-irrigation-logs",
-  fertilizerLogs: "fieldmanager-fertilizer-logs",
-  activities: "fieldmanager-activities",
-} as const;
-
 export type SyncStatus = "loading" | "idle" | "saving" | "error";
 
 /**
@@ -155,63 +146,14 @@ function toStoredField(field: FieldPolygon): StoredField {
   };
 }
 
-function readLegacy<T>(key: string): T[] {
-  try {
-    const saved = localStorage.getItem(key);
-    if (!saved) return [];
-    const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 /**
- * Fills in the slices the server had nothing for.
- *
- * Two sources, in order. Earlier versions kept these records in this browser,
- * so an empty slice adopts the local copy once — upgrading should not look like
- * the records were lost. Failing that, the activity log falls back to its seed,
- * the way it did when it was read from localStorage, so a fresh workspace is
- * never a blank screen.
- *
- * `changed` says whether the result differs from what the server sent, which is
- * what decides if loading should be followed by a write.
+ * A fresh workspace has no activity at all, and gets its seed so that it is
+ * never a blank screen. `changed` says whether the result differs from what the
+ * server sent, which is what decides if loading should be followed by a write.
  */
 function prepareLoadedData(data: FieldData): { data: FieldData; changed: boolean } {
-  if (typeof window === "undefined") return { data, changed: false };
-  let changed = false;
-  const next = { ...data };
-
-  const adopt = <K extends keyof FieldData>(key: K, legacyKey: string) => {
-    if (next[key].length > 0) return;
-    const local = readLegacy<FieldData[K][number]>(legacyKey);
-    if (local.length === 0) return;
-    next[key] = local as FieldData[K];
-    changed = true;
-  };
-
-  adopt("soilAnalyses", LEGACY_KEYS.soilAnalyses);
-  adopt("irrigationLogs", LEGACY_KEYS.irrigationLogs);
-  adopt("fertilizerLogs", LEGACY_KEYS.fertilizerLogs);
-  adopt("activities", LEGACY_KEYS.activities);
-
-  if (next.activities.length === 0) {
-    next.activities = [defaultActivity()];
-    changed = true;
-  }
-
-  return { data: next, changed };
-}
-
-function clearLegacyKeys() {
-  for (const key of Object.values(LEGACY_KEYS)) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // A browser that refuses storage has nothing to clear either.
-    }
-  }
+  if (data.activities.length > 0) return { data, changed: false };
+  return { data: { ...data, activities: [defaultActivity()] }, changed: true };
 }
 
 export default function FieldDataProvider({ children }: { children: ReactNode }) {
@@ -250,7 +192,6 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // Guards the save effect: it must not fire for the state that loading itself
   // installed, only for edits made afterwards.
   const skipNextSaveRef = useRef(false);
-  const pendingMigrationRef = useRef(false);
 
   // Mirrors what is on screen, so the load can tell whether anything was drawn
   // while the request was still in flight. Kept in an effect rather than
@@ -319,11 +260,10 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         if (localFields.length > 0) setFields((prev) => [...prev, ...localFields]);
         if (localGroups.length > 0) setGroups((prev) => [...prev, ...localGroups]);
 
-        // Adopted records, seeded defaults and carried-over edits are the cases
+        // Seeded defaults and carried-over edits are the cases
         // where loading should be followed by a write, so they reach the server.
         const carried = localFields.length > 0 || localGroups.length > 0;
         skipNextSaveRef.current = !(changed || carried);
-        pendingMigrationRef.current = changed;
         setError(null);
         setStatus("idle");
         setReady(true);
@@ -510,10 +450,6 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
 
         const document = (await response.json()) as StoredDocument;
         revisionRef.current = document.revision;
-        if (pendingMigrationRef.current) {
-          pendingMigrationRef.current = false;
-          clearLegacyKeys();
-        }
         setError(null);
         setStatus("idle");
       } catch (saveError) {
