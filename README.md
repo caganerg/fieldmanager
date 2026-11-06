@@ -11,12 +11,6 @@ is the package manager, script runner and runtime for this project.
 curl -fsSL https://bun.sh/install | bash
 ```
 
-A Rust toolchain, for the API service that part of the backend has moved to:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
 ## 🛠️ Development Setup
 
 ```bash
@@ -28,8 +22,7 @@ bun install
 Create `.env.local` with your OpenWeather API key (get a free one at
 [openweathermap.org](https://openweathermap.org/api)). This is the only place
 the key is configured — it is read on the server and never exposed to the
-browser, and the app has no in-app field for it. Weather is served by the API
-service described below, which reads the same file:
+browser, and the app has no in-app field for it:
 
 ```bash
 cp .env.example .env.local
@@ -45,43 +38,13 @@ them unset and the app says the assistant is not set up on this server. Like the
 weather key, all three are read on the server and there is no in-app field for
 them.
 
-### The API service
-
-Part of the backend is being rewritten in Rust and runs as a second process
-(see `RUST-BACKEND-PLAN.md` for what has moved and what has not). It needs a
-Rust toolchain — [rustup](https://rustup.rs) — and it is built with Cargo:
-
-```bash
-cd backend
-cargo build --release
-```
-
-It listens on `127.0.0.1:8080` by default; `FIELDMANAGER_BIND` changes that.
-Next.js reaches it through the `rewrites` in `next.config.ts`, so the browser
-still talks to a single origin and the port you open is Next's, not this one.
-`FIELDMANAGER_API_ORIGIN` points Next somewhere else if you move it.
-
-It serves `/api/health` and the weather proxy; every other route is still
-handled by Next. Start it from the project directory — it reads `.env.local`
-from there for the OpenWeather key, the same file Next reads — before the dev
-server:
-
-```bash
-./backend/target/release/fieldmanager-api
-```
-
-Anything already set in the real environment wins over `.env.local`, which is
-what lets a systemd unit hold the key in production.
-
-### Both together
+Start the development server:
 
 ```bash
 bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser, and
-`http://localhost:3000/api/health` should answer `{"status":"ok",...}` — that
-is the request going through Next to the Rust service and back.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 Other commands:
 
@@ -89,25 +52,8 @@ Other commands:
 bun run build   # production build
 bun run start   # serve the production build
 bun run lint    # eslint
-bun run test    # the shared fixtures, on the TypeScript side
+bun run test    # the fixtures in shared/fixtures
 ```
-
-### The tests both halves run
-
-While the backend is being rewritten, some of the application is defined twice:
-once in `src/lib` and once in `backend/crates/domain`. `shared/` is what keeps
-the two from drifting. `shared/soil-parameters.json` holds the soil
-interpretation table, read by both sides so the screen and the assistant cannot
-disagree about what counts as low; `shared/fixtures/` holds input-and-expected
-pairs that both sides run:
-
-```bash
-bun run test                            # the fixtures, against src/lib
-cd backend && cargo test                # the same files, against the domain crate
-```
-
-Adding a fixture is how an edge case gets fixed for good: write the case, and
-both sides fail until both sides agree.
 
 ## 💾 Where Your Data Lives
 
@@ -231,16 +177,14 @@ network in the clear no matter how it is stored. The session cookie is marked
 `Secure` automatically when the request arrives over https (directly or through a
 proxy that sets `X-Forwarded-Proto`).
 
-**A note on the rate limits.** Sign-in attempts, writes and assistant questions
-are throttled per client address, read from `X-Forwarded-For` or `X-Real-IP`.
-Nothing on this machine sets those headers: Next.js forwards them to the API
-service if they arrive, but does not add them. So on a plain install with no
-proxy in front, every caller counts as one — the throttles still work, but they
-apply to the installation as a whole rather than per client, and a caller that
-sends the header itself chooses its own bucket. That is a trusted-network
-posture, not a defence; if the app is reached over https or from outside the
-machine, put a reverse proxy in front, have it set `X-Forwarded-For` and
-`X-Forwarded-Proto`, and point `/api/*` at the API service directly.
+**A note on the rate limits.** Sign-in attempts, writes, weather requests and
+assistant questions are throttled per client address, read from
+`X-Forwarded-For`. Next.js fills that header in with the connecting address when
+it is absent, so a plain install counts each client separately. It does not
+overwrite a value that arrived with the request, though, so a caller that sends
+the header itself chooses its own bucket. That is a trusted-network posture, not
+a defence: if the app is reached from outside the machine, put a reverse proxy
+in front and have it set `X-Forwarded-For` and `X-Forwarded-Proto`.
 
 Binding to the loopback interface and reaching it over an SSH tunnel or a VPN
 remains the simplest safe setup. Pass the host to `next start`; it listens on
@@ -309,66 +253,6 @@ If a firewall is enabled, allow the port:
 ```bash
 sudo ufw allow 3000/tcp
 ```
-
-### The API service under systemd
-
-The Rust service gets its own unit. It listens on loopback and is reached only
-through Next's rewrites, so it needs no firewall rule of its own — the port you
-opened above is still the only one exposed.
-
-```ini
-# /etc/systemd/system/fieldmanager-api.service
-[Unit]
-Description=Field Manager API (Rust/Axum)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=USER
-ExecStart=/path/to/fieldmanager/backend/target/release/fieldmanager-api
-Restart=on-failure
-RestartSec=5
-Environment=FIELDMANAGER_BIND=127.0.0.1:8080
-Environment=FIELDMANAGER_DATA_DIR=/var/lib/fieldmanager
-# The OpenWeather key lives here now, not in .env.local: weather is served by
-# this service. Keep the file 0600 and owned by root.
-EnvironmentFile=/etc/fieldmanager/api.env
-# Hardening: the service needs its data directory and nothing else.
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-ReadWritePaths=/var/lib/fieldmanager
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Then tie the web unit to it, so Next never starts before the API it proxies to.
-In `fieldmanager.service`, add to the `[Unit]` section:
-
-```ini
-After=network-online.target fieldmanager-api.service
-Wants=network-online.target fieldmanager-api.service
-```
-
-```bash
-sudo install -d -m 700 /etc/fieldmanager
-sudo tee /etc/fieldmanager/api.env >/dev/null <<'ENV'
-OPENWEATHER_API_KEY=your_openweather_api_key_here
-ENV
-sudo chmod 600 /etc/fieldmanager/api.env
-
-sudo systemctl daemon-reload
-sudo systemctl enable --now fieldmanager-api
-sudo systemctl restart fieldmanager
-curl -s localhost:3000/api/health      # {"status":"ok","version":"..."}
-```
-
-`ProtectSystem=strict` above makes the whole filesystem read-only for this
-service apart from `ReadWritePaths`, so it can read that file but nothing can
-be written outside the data directory.
 
 ## Development Philosophy
 This project is a product of **Vibe Coding**.

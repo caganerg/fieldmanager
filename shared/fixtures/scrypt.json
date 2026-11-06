@@ -1,6 +1,6 @@
 {
   "function": "scrypt",
-  "$comment": "Password hashes written by each side, verified by both. The stored format is `scrypt$<salt base64>$<hash base64>` with Node's default parameters — N=16384, r=8, p=1 — a 16-byte salt and a 64-byte key. `nodeHash` was produced by the runtime the application runs on today and `rustHash` by the Rust half; each runner verifies both, so a parameter changed on either side fails on both. This is the one mistake in the migration that would lock every account out of an installation at once, and nobody can reset a password they cannot sign in to change.",
+  "$comment": "Password hashes this application must keep verifying. The stored format is `scrypt$<salt base64>$<hash base64>` with Node's default parameters — N=16384, r=8, p=1 — a 16-byte salt and a 64-byte key. `nodeHash` was produced by the runtime the application runs on and `rustHash` by an independent implementation (RustCrypto's scrypt); both are verified, so a changed parameter fails rather than quietly agreeing with itself. This is the mistake that would lock every account out of an installation at once, and nobody can reset a password they cannot sign in to change.",
   "cases": [
     {
       "name": "the documented default administrator password",

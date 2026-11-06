@@ -1,6 +1,6 @@
 {
   "function": "polygonArea",
-  "$comment": "The area of a field in square metres, by the spherical excess formula. Both sides compute it — the map draws it, the assistant states it in decares — so a disagreement here is one the farmer would see. Compared within a relative tolerance rather than exactly: the two runtimes' `sin` may differ in the last bit.",
+  "$comment": "The area of a field in square metres, by the spherical excess formula. The map draws it and the assistant states it in decares, so a change here is one the farmer would see. Compared within a relative tolerance rather than exactly: `sin` may differ in the last bit across runtimes.",
   "tolerance": 1e-9,
   "cases": [
     {

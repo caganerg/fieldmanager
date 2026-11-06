@@ -1,6 +1,6 @@
 {
   "function": "rateMeasurement",
-  "$comment": "A reading and the band it falls in, read from `shared/soil-parameters.json` by both sides. The wording matters as much as the level: it is what the dialog shows and what the assistant is told, and AGENTS.md's rule is that those two cannot disagree.",
+  "$comment": "A reading and the band it falls in, read from `shared/soil-parameters.json`. The wording matters as much as the level: it is what the dialog shows and what the assistant is told, and AGENTS.md's rule is that those two cannot disagree.",
   "cases": [
     {
       "name": "ph 7,4",

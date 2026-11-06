@@ -72,12 +72,10 @@ export interface SoilParameter {
 /**
  * The interpretation table, read from `shared/soil-parameters.json`.
  *
- * The data is deliberately not written here. The server renders the same bands
- * into the assistant's prompt ("Organic Matter 1.4 % (Low)"), and a copy of
- * this table in Rust would be a second answer to what counts as low. The ten
- * lines of `rateMeasurement` below are written on each side; the thresholds and
- * the wording are read from the one file. `shared/fixtures/rate-measurement.json`
- * is what keeps the two readings of it honest.
+ * The server renders the same bands into the assistant's prompt ("Organic
+ * Matter 1.4 % (Low)") that the dialogs draw, so there is one table and
+ * `rateMeasurement` below is its only reader.
+ * `shared/fixtures/rate-measurement.json` pins what it answers.
  */
 export const SOIL_PARAMETERS = soilTable.parameters as SoilParameter[];
 

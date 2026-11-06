@@ -13,16 +13,12 @@ import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/l
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
 
 /**
- * The fixtures in `shared/fixtures`, run against this side.
+ * The fixtures in `shared/fixtures`: input-and-expected pairs for the
+ * sanitisers, the validators and the soil bands. A new edge case becomes a
+ * fixture.
  *
- * `cargo test -p fieldmanager-domain` runs the same files against the Rust
- * half. That is the whole point of them: `sanitizeData` is one definition
- * today and two while the backend moves, and two definitions of the same thing
- * drift silently unless something fails when they do. A new edge case becomes
- * a fixture, and then both sides fail until both sides agree.
- *
- * A fixture names the function it exercises, and a name neither side knows is
- * a failure rather than a skip — a fixture nobody runs is worse than no
+ * A fixture names the function it exercises, and a name this runner does not
+ * know is a failure rather than a skip — a fixture nobody runs is worse than no
  * fixture, because it reads like coverage.
  */
 
@@ -60,19 +56,19 @@ function apply(fn: string, input: unknown): unknown {
     }
     default:
       throw new Error(
-        `no TypeScript side for the fixture function \`${fn}\`: implement it here and in ` +
-          `backend/crates/domain/tests/parity.rs, or the fixture is only pretending to be covered`
+        `no runner for the fixture function \`${fn}\`: implement it here, or the fixture ` +
+          `is only pretending to be covered`
       );
   }
 }
 
 /**
  * Deep equality with three concessions, each deliberate: the key *order* of an
- * object is compared as well as its contents, because the document is compared
- * byte for byte against what the other side writes; a fixture may ask for a
- * timestamp near now rather than a fixed one; and a fixture may set a
- * tolerance, which is what the area calculation needs because two runtimes'
- * `sin` need not agree in the last bit.
+ * object is compared as well as its contents, because the file on disk is what
+ * is being pinned; a fixture may ask for a timestamp near now rather than a
+ * fixed one; and a fixture may set a tolerance, which is what the area
+ * calculation needs because `sin` need not agree in the last bit across
+ * runtimes.
  */
 function compare(expected: unknown, actual: unknown, tolerance: number | undefined, at: string): void {
   if (expected === "~now") {
@@ -134,7 +130,7 @@ function compare(expected: unknown, actual: unknown, tolerance: number | undefin
   }
 }
 
-/** Verification only: writing a hash here is the Rust half's job as well. */
+/** Verification only: the fixture pins the format of hashes already on disk. */
 function verifyPassword(password: string, stored: string): boolean {
   const [scheme, saltPart, hashPart] = stored.split("$");
   if (scheme !== "scrypt" || !saltPart || !hashPart) return false;
@@ -155,8 +151,9 @@ for (const file of files) {
   const fixture = JSON.parse(readFileSync(path.join(FIXTURES, file), "utf8")) as Fixture;
 
   if (fixture.function === "scrypt") {
-    // A hash written by either side must verify on both, or the migration
-    // locks every account out of an installation at once.
+    // Changing the parameters would lock every account out of an installation
+    // at once. `rustHash` came from an independent scrypt implementation, so a
+    // change that happened to agree with itself still fails here.
     for (const entry of fixture.cases) {
       const { name, password, wrongPassword, nodeHash, rustHash } = entry as Record<string, string>;
       test(`${file} — ${name}`, () => {

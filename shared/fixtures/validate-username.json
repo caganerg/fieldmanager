@@ -1,6 +1,6 @@
 {
   "function": "validateUsername",
-  "$comment": "Checked in the browser for immediate feedback and again on the server, which is why the message has to be the same sentence on both sides. The input here is an already normalised username.",
+  "$comment": "Checked in the browser for immediate feedback and again on the server, which is why the message has to be the same sentence in both places. The input here is an already normalised username.",
   "cases": [
     {
       "name": "accepted",
