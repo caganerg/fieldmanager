@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { type SessionUser } from "@/lib/auth";
+import { t } from "@/lib/translations";
 
 /**
  * Who this browser is signed in as.
@@ -69,7 +70,7 @@ interface SessionAnswer {
 async function fetchSession(): Promise<SessionAnswer> {
   try {
     const response = await fetch(SESSION_ENDPOINT, { cache: "no-store" });
-    if (!response.ok) throw new Error(`Server responded with ${response.status}.`);
+    if (!response.ok) throw new Error(t.serverResponded.replace("{status}", String(response.status)));
     const body = (await response.json()) as { user: SessionUser | null };
     return { user: body.user, error: null };
   } catch (sessionError) {
@@ -78,7 +79,7 @@ async function fetchSession(): Promise<SessionAnswer> {
     // shell to somebody the server will refuse anyway only misleads them.
     return {
       user: null,
-      error: sessionError instanceof Error ? sessionError.message : "Could not reach the server.",
+      error: sessionError instanceof Error ? sessionError.message : t.couldNotReachServer,
     };
   }
 }
@@ -118,7 +119,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ username, password }),
       });
       if (!response.ok) {
-        return { ok: false, error: await readError(response, "Could not sign in.") };
+        return { ok: false, error: await readError(response, t.couldNotSignIn) };
       }
       const body = (await response.json()) as { user: SessionUser };
       setUser(body.user);
@@ -127,7 +128,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (loginError) {
       console.error("Could not sign in:", loginError);
-      return { ok: false, error: "Could not reach the server." };
+      return { ok: false, error: t.couldNotReachServer };
     }
   }, []);
 
@@ -150,7 +151,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ currentPassword, newPassword }),
         });
         if (!response.ok) {
-          return { ok: false, error: await readError(response, "Could not change the password.") };
+          return { ok: false, error: await readError(response, t.couldNotChangePassword) };
         }
         const body = (await response.json()) as { user: SessionUser };
         setUser(body.user);
@@ -158,7 +159,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: true };
       } catch (passwordError) {
         console.error("Could not change the password:", passwordError);
-        return { ok: false, error: "Could not reach the server." };
+        return { ok: false, error: t.couldNotReachServer };
       }
     },
     []

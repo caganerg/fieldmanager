@@ -23,7 +23,7 @@ export default function AboutDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Trees className="w-5 h-5 text-emerald-600" />
+            <Trees className="w-5 h-5 text-brand-600" />
             {t.aboutTitle}
           </DialogTitle>
           <DialogDescription>

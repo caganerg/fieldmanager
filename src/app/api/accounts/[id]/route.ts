@@ -34,7 +34,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const isSelf = auth.account.id === id;
   if (!isAdmin && !isSelf) {
     return NextResponse.json(
-      { error: "Only an administrator can edit somebody else." },
+      { error: "Başkasını yalnızca yönetici düzenleyebilir." },
       { status: 403 }
     );
   }
@@ -43,7 +43,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body is not valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
   }
 
   const source = body as Record<string, unknown> | null;
@@ -51,7 +51,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   if (typeof source?.name === "string") {
     const name = source.name.trim();
-    if (!name) return NextResponse.json({ error: "A name is required." }, { status: 400 });
+    if (!name) return NextResponse.json({ error: "Ad gereklidir." }, { status: 400 });
     update.name = name;
   }
   if (typeof source?.email === "string") update.email = source.email;
@@ -64,19 +64,19 @@ export async function PATCH(request: NextRequest, context: Context) {
     source?.password !== undefined;
   if (privileged && !isAdmin) {
     return NextResponse.json(
-      { error: "Only an administrator can change roles, field access or sign-in details." },
+      { error: "Rol, tarla erişimi ve giriş bilgilerini yalnızca yönetici değiştirebilir." },
       { status: 403 }
     );
   }
 
   if (source?.role !== undefined) {
     if (!isAccountRole(source.role)) {
-      return NextResponse.json({ error: "Unknown role." }, { status: 400 });
+      return NextResponse.json({ error: "Bilinmeyen rol." }, { status: 400 });
     }
     if (isSelf && source.role !== "admin") {
       // Letting an admin demote themselves is how an installation loses its
       // last administrator by accident.
-      return NextResponse.json({ error: "You cannot change your own role." }, { status: 409 });
+      return NextResponse.json({ error: "Kendi rolünüzü değiştiremezsiniz." }, { status: 409 });
     }
     update.role = source.role as AccountRole;
   }
@@ -94,7 +94,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
     } else if (isSelf) {
       return NextResponse.json(
-        { error: "You cannot take away your own sign-in." },
+        { error: "Kendi girişinizi kaldıramazsınız." },
         { status: 409 }
       );
     }
@@ -109,7 +109,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       // Your own password goes through /api/auth/password, which asks for the
       // current one first.
       return NextResponse.json(
-        { error: "Change your own password from your profile." },
+        { error: "Parolanızı profilinizden değiştirin." },
         { status: 409 }
       );
     }
@@ -131,7 +131,7 @@ export async function DELETE(request: NextRequest, context: Context) {
   const { id } = await context.params;
 
   if (id === auth.account.id) {
-    return NextResponse.json({ error: "You cannot delete your own account." }, { status: 409 });
+    return NextResponse.json({ error: "Kendi hesabınızı silemezsiniz." }, { status: 409 });
   }
 
   try {

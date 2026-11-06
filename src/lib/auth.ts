@@ -92,9 +92,9 @@ export function normalizeUsername(value: unknown): string {
 }
 
 export function validateUsername(value: string): string | null {
-  if (value.length < 3) return "Username must be at least 3 characters.";
+  if (value.length < 3) return "Kullanıcı adı en az 3 karakter olmalıdır.";
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(value)) {
-    return "Username may use letters, digits, dot, dash and underscore, and must start with a letter or digit.";
+    return "Kullanıcı adında harf, rakam, nokta, tire ve alt çizgi kullanılabilir; harf veya rakamla başlamalıdır.";
   }
   return null;
 }
@@ -106,10 +106,10 @@ export function validateUsername(value: string): string | null {
  */
 export function validatePassword(value: string): string | null {
   if (value.length < MIN_PASSWORD_LENGTH) {
-    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+    return `Parola en az ${MIN_PASSWORD_LENGTH} karakter olmalıdır.`;
   }
   if (value.length > MAX_PASSWORD_LENGTH) {
-    return `Password must be at most ${MAX_PASSWORD_LENGTH} characters.`;
+    return `Parola en fazla ${MAX_PASSWORD_LENGTH} karakter olabilir.`;
   }
   return null;
 }
@@ -123,41 +123,41 @@ export function isAccountRole(value: unknown): value is AccountRole {
    is one more thing that can disagree with the name it belongs to. */
 
 export const ROLE_TITLES: Record<AccountRole, string> = {
-  admin: "System Administrator (Admin)",
-  agronomist: "Agronomist",
-  operator: "Field & Equipment Operator",
-  viewer: "Field Observer",
+  admin: "Sistem Yöneticisi",
+  agronomist: "Ziraat Mühendisi",
+  operator: "Saha ve Ekipman Operatörü",
+  viewer: "Saha Gözlemcisi",
 };
 
 /** The short form, for badges where the full title does not fit. */
 export const ROLE_SHORT_TITLES: Record<AccountRole, string> = {
-  admin: "Admin",
-  agronomist: "Agronomist",
-  operator: "Operator",
-  viewer: "Observer",
+  admin: "Yönetici",
+  agronomist: "Ziraat Mühendisi",
+  operator: "Operatör",
+  viewer: "Gözlemci",
 };
 
 /** What the role means in this app — the rules the server actually enforces. */
 export const ROLE_ACCESS: Record<AccountRole, string> = {
-  admin: "Full access, and the only role that can manage people and accounts.",
-  agronomist: "Reads and edits the whole workspace: fields, groups and records.",
-  operator: "Reads and edits the whole workspace: fields, groups and records.",
-  viewer: "Reads the workspace. The server rejects any change from this role.",
+  admin: "Tam erişim; kişileri ve hesapları yönetebilen tek rol.",
+  agronomist: "Tüm çalışma alanını görür ve düzenler: tarlalar, gruplar ve kayıtlar.",
+  operator: "Tüm çalışma alanını görür ve düzenler: tarlalar, gruplar ve kayıtlar.",
+  viewer: "Çalışma alanını görür. Sunucu bu rolden gelen değişiklikleri reddeder.",
 };
 
 /** The longer description shown on the Roles tab. */
 export const ROLE_DESCRIPTIONS: Record<AccountRole, string> = {
-  admin: "Draws and manages field boundaries, adds and removes groups, invites people, and configures the workspace.",
-  agronomist: "Creates and manages irrigation, fertilization and soil records, and follows weather and crop health.",
-  operator: "Carries out daily work in the assigned fields and logs what was done.",
-  viewer: "Follows field boundaries, status cards and live metrics without changing anything.",
+  admin: "Tarla sınırlarını çizer ve yönetir, grup ekler ve kaldırır, kişileri davet eder, çalışma alanını yapılandırır.",
+  agronomist: "Sulama, gübreleme ve toprak kayıtlarını oluşturur ve yönetir; hava durumu ile bitki sağlığını izler.",
+  operator: "Atanan tarlalarda günlük işleri yürütür ve yapılanları kaydeder.",
+  viewer: "Hiçbir şeyi değiştirmeden tarla sınırlarını ve durum bilgilerini izler.",
 };
 
 export const ROLE_COLORS: Record<AccountRole, string> = {
-  admin: "bg-emerald-600 text-white",
-  agronomist: "bg-sky-600 text-white",
+  admin: "bg-brand-600 text-white",
+  agronomist: "bg-brand-600 text-white",
   operator: "bg-amber-600 text-white",
-  viewer: "bg-purple-600 text-white",
+  viewer: "bg-zinc-600 text-white",
 };
 
 /** First and last initial, falling back to the username, then to a dash. */

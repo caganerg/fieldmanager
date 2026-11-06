@@ -67,7 +67,7 @@ export function clearSessionCookie(response: NextResponse, request: NextRequest)
 }
 
 export function unauthorized(): NextResponse {
-  return NextResponse.json({ error: "Sign in to continue." }, {
+  return NextResponse.json({ error: "Devam etmek için giriş yapın." }, {
     status: 401,
     headers: { "Cache-Control": "no-store" },
   });
@@ -82,7 +82,7 @@ export function storeFailure(error: unknown): NextResponse {
   const message =
     error instanceof Error
       ? error.message
-      : `Could not read the account file at ${authFileLocation()}.`;
+      : `Hesap dosyası okunamadı: ${authFileLocation()}`;
   console.error("Account store failure:", message);
   return NextResponse.json({ error: message }, {
     status: 500,
@@ -90,7 +90,7 @@ export function storeFailure(error: unknown): NextResponse {
   });
 }
 
-export function forbidden(message = "This account is not allowed to do that."): NextResponse {
+export function forbidden(message = "Bu hesabın bunu yapma yetkisi yok."): NextResponse {
   return NextResponse.json({ error: message }, {
     status: 403,
     headers: { "Cache-Control": "no-store" },
@@ -125,7 +125,7 @@ export async function requireEditor(
   const result = await requireAccount(request);
   if ("response" in result) return result;
   if (!roleCanEdit(result.account.role)) {
-    return { response: forbidden("This account has read-only access.") };
+    return { response: forbidden("Bu hesabın salt okunur erişimi var.") };
   }
   return result;
 }
@@ -137,7 +137,7 @@ export async function requireAdmin(
   const result = await requireAccount(request);
   if ("response" in result) return result;
   if (result.account.role !== "admin") {
-    return { response: forbidden("Only an administrator can manage accounts.") };
+    return { response: forbidden("Hesapları yalnızca yönetici yönetebilir.") };
   }
   return result;
 }

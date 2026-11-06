@@ -18,7 +18,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   Trash2,
   UserCheck,
   UserPlus,
@@ -69,37 +69,37 @@ function formatRelativeTime(timestamp: number): string {
   const now = Date.now();
   const diffSec = Math.floor((now - timestamp) / 1000);
 
-  if (diffSec < 45) return "Just now";
-  if (diffSec < 3600) return `${Math.max(1, Math.floor(diffSec / 60))}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 172800) return "Yesterday";
-  return new Date(timestamp).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (diffSec < 45) return t.activity.justNow;
+  if (diffSec < 3600) return t.activity.minutesAgo.replace("{n}", String(Math.max(1, Math.floor(diffSec / 60))));
+  if (diffSec < 86400) return t.activity.hoursAgo.replace("{n}", String(Math.floor(diffSec / 3600)));
+  if (diffSec < 172800) return t.activity.yesterday;
+  return new Date(timestamp).toLocaleDateString("tr-TR", { month: "short", day: "numeric" });
 }
 
 function roleBadgeStyle(role: AccountRole): string {
   switch (role) {
     case "admin":
-      return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800";
+      return "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800";
     case "agronomist":
-      return "bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800";
+      return "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800";
     case "operator":
       return "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800";
     case "viewer":
-      return "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border-purple-200 dark:border-purple-800";
+      return "bg-zinc-100 text-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800";
   }
 }
 
 const ROLE_CARD_STYLES: Record<AccountRole, { box: string; title: string; pill: string; icon: typeof ShieldCheck }> = {
   admin: {
-    box: "border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20",
-    title: "text-emerald-800 dark:text-emerald-300",
-    pill: "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300",
+    box: "border-brand-200 dark:border-brand-800/60 bg-brand-50/40 dark:bg-brand-950/20",
+    title: "text-brand-800 dark:text-brand-300",
+    pill: "bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300",
     icon: ShieldCheck,
   },
   agronomist: {
-    box: "border-sky-200 dark:border-sky-800/60 bg-sky-50/40 dark:bg-sky-950/20",
-    title: "text-sky-800 dark:text-sky-300",
-    pill: "bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300",
+    box: "border-brand-200 dark:border-brand-800/60 bg-brand-50/40 dark:bg-brand-950/20",
+    title: "text-brand-800 dark:text-brand-300",
+    pill: "bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300",
     icon: Layers,
   },
   operator: {
@@ -109,9 +109,9 @@ const ROLE_CARD_STYLES: Record<AccountRole, { box: string; title: string; pill: 
     icon: UserCheck,
   },
   viewer: {
-    box: "border-purple-200 dark:border-purple-800/60 bg-purple-50/40 dark:bg-purple-950/20",
-    title: "text-purple-800 dark:text-purple-300",
-    pill: "bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300",
+    box: "border-zinc-200 dark:border-zinc-800/60 bg-zinc-50/40 dark:bg-zinc-950/20",
+    title: "text-zinc-800 dark:text-zinc-300",
+    pill: "bg-zinc-100 dark:bg-zinc-900/60 text-zinc-700 dark:text-zinc-300",
     icon: Shield,
   },
 };
@@ -119,21 +119,21 @@ const ROLE_CARD_STYLES: Record<AccountRole, { box: string; title: string; pill: 
 function activityIcon(type?: ActivityItem["type"]) {
   switch (type) {
     case "field_add":
-      return { icon: Plus, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60" };
+      return { icon: Plus, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
     case "field_delete":
       return { icon: Trash2, color: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60" };
     case "field_edit":
-      return { icon: Edit, color: "text-sky-600 bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/60" };
+      return { icon: Edit, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
     case "group_add":
       return { icon: Layers, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60" };
     case "user_add":
-      return { icon: UserPlus, color: "text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/60" };
+      return { icon: UserPlus, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
     case "user_edit":
-      return { icon: UserCheck, color: "text-purple-600 bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800/60" };
+      return { icon: UserCheck, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
     case "import":
-      return { icon: MapPin, color: "text-teal-600 bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800/60" };
+      return { icon: MapPin, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
     default:
-      return { icon: ShieldCheck, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60" };
+      return { icon: ShieldCheck, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
   }
 }
 
@@ -204,7 +204,7 @@ export default function UsersMenu({
   };
 
   const currentInitials = initialsFor({ name: user?.name, username: user?.username });
-  const currentColor = user ? ROLE_COLORS[user.role] : "bg-emerald-600 text-white";
+  const currentColor = user ? ROLE_COLORS[user.role] : "bg-brand-600 text-white";
 
   return (
     <div className="relative" ref={menuRef}>
@@ -213,7 +213,7 @@ export default function UsersMenu({
         onClick={() => setIsOpen(!isOpen)}
         className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg border text-sm font-medium transition-all shadow-xs cursor-pointer ${
           isOpen
-            ? "bg-zinc-100 border-zinc-300 text-zinc-900 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-100 ring-2 ring-emerald-500/20"
+            ? "bg-zinc-100 border-zinc-300 text-zinc-900 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-100 ring-2 ring-brand-500/20"
             : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-zinc-300"
         }`}
         title={t.usersTitle}
@@ -229,7 +229,7 @@ export default function UsersMenu({
           )}
         </div>
 
-        <div className="flex-col text-left leading-tight hidden sm:flex">
+        <div className="flex-col text-left leading-tight hidden @4xl:flex">
           <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate max-w-[110px]">
             {user?.name || user?.username}
           </span>
@@ -246,9 +246,9 @@ export default function UsersMenu({
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 mt-2 w-[340px] sm:w-[410px] rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200/90 dark:border-zinc-800 p-4 shadow-2xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
+        <div className="absolute top-full right-0 mt-2 w-[340px] sm:w-[410px] rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 p-4 shadow-2xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
           {/* Header: the session, and the ways out of it. */}
-          <div className="p-3 rounded-xl bg-gradient-to-br from-zinc-50 to-emerald-50/40 dark:from-zinc-800/70 dark:to-emerald-950/20 border border-zinc-200/70 dark:border-zinc-700/60 mb-3">
+          <div className="p-3 rounded-xl bg-gradient-to-br from-zinc-50 to-brand-50/40 dark:from-zinc-800/70 dark:to-brand-950/20 border border-zinc-200/70 dark:border-zinc-700/60 mb-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div
@@ -281,7 +281,7 @@ export default function UsersMenu({
               <button
                 onClick={() => setIsOpen(false)}
                 className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-700/50 transition-colors"
-                title="Close"
+                title={t.closeBtn}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -298,14 +298,14 @@ export default function UsersMenu({
             )}
 
             <div className="mt-2.5 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-700/50 flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                <Sparkles className="w-3.5 h-3.5" />
+              <span className="flex items-center gap-1 text-brand-600 dark:text-brand-400 font-medium">
+                <MessageSquareText className="w-3.5 h-3.5" />
                 {t.activeUser}
               </span>
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setIsPasswordOpen(true)}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer"
                   title={t.changePasswordBtn}
                 >
                   <KeyRound className="w-3 h-3" />
@@ -326,11 +326,11 @@ export default function UsersMenu({
           {/* Navigation Tabs */}
           <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl mb-3 border border-zinc-200/60 dark:border-zinc-700/50 text-xs font-medium">
             {([
-              { id: "team", label: `Team (${accounts.length})`, icon: Users },
-              { id: "roles", label: "Roles & Access", icon: Shield },
+              { id: "team", label: t.team.tab.replace("{n}", String(accounts.length)), icon: Users },
+              { id: "roles", label: t.team.rolesTab, icon: Shield },
               {
                 id: "activity",
-                label: `Activity${activities.length > 0 ? ` (${activities.length})` : ""}`,
+                label: `${t.team.activityTab}${activities.length > 0 ? ` (${activities.length})` : ""}`,
                 icon: Clock,
               },
             ] as const).map((tab) => (
@@ -359,8 +359,8 @@ export default function UsersMenu({
                     type="text"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search person or role..."
-                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500 dark:focus:ring-emerald-400 text-zinc-800 dark:text-zinc-200"
+                    placeholder={t.team.search}
+                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-lg text-xs outline-none focus:ring-1 focus:ring-brand-500 dark:focus:ring-brand-400 text-zinc-800 dark:text-zinc-200"
                   />
                   {searchQuery && (
                     <button
@@ -377,7 +377,7 @@ export default function UsersMenu({
                   onChange={(event) => setRoleFilter(event.target.value as "all" | AccountRole)}
                   className="py-1.5 px-2 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-lg text-xs outline-none text-zinc-700 dark:text-zinc-300 cursor-pointer"
                 >
-                  <option value="all">All Roles</option>
+                  <option value="all">{t.team.allRoles}</option>
                   {ACCOUNT_ROLES.map((role) => (
                     <option key={role} value={role}>
                       {ROLE_SHORT_TITLES[role]}
@@ -408,7 +408,7 @@ export default function UsersMenu({
                         key={account.id}
                         className={`group flex items-center justify-between p-2 rounded-xl border transition-all ${
                           isMe
-                            ? "bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 shadow-xs"
+                            ? "bg-brand-50/50 dark:bg-brand-950/30 border-brand-200 dark:border-brand-800/70 shadow-xs"
                             : "bg-white dark:bg-zinc-800/40 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                         }`}
                       >
@@ -427,8 +427,8 @@ export default function UsersMenu({
                                 {account.name || account.username}
                               </span>
                               {isMe && (
-                                <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-100 dark:bg-emerald-900/60 dark:text-emerald-300 px-1.5 rounded">
-                                  You
+                                <span className="text-[9px] font-semibold text-brand-700 bg-brand-100 dark:bg-brand-900/60 dark:text-brand-300 px-1.5 rounded">
+                                  Siz
                                 </span>
                               )}
                             </div>
@@ -442,10 +442,8 @@ export default function UsersMenu({
                               </span>
                               <span className="truncate text-[10px] text-zinc-400">
                                 {hasAllFields(account)
-                                  ? "All Fields"
-                                  : `${account.assignedFieldIds.length} ${
-                                      account.assignedFieldIds.length === 1 ? "Field" : "Fields"
-                                    }`}
+                                  ? t.team.allFields
+                                  : t.team.fieldCount.replace("{n}", String(account.assignedFieldIds.length))}
                               </span>
                               {/* Whether this person can get in at all is part
                                   of the same row now, not a separate list. */}
@@ -457,8 +455,8 @@ export default function UsersMenu({
                                 }`}
                                 title={
                                   account.hasLogin
-                                    ? `Signs in as @${account.username}`
-                                    : "No sign-in yet"
+                                    ? t.team.signsInAs.replace("{username}", account.username)
+                                    : t.team.noSignIn
                                 }
                               >
                                 <KeyRound className="w-3 h-3" />
@@ -472,7 +470,7 @@ export default function UsersMenu({
                           <button
                             onClick={() => openEdit(account)}
                             className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/60 rounded-md transition-colors cursor-pointer"
-                            title={isMe && !isAdmin ? "Edit my profile" : "Edit / Permissions"}
+                            title={isMe && !isAdmin ? t.team.editProfile : t.team.editPermissions}
                           >
                             <Edit className="w-3.5 h-3.5" />
                           </button>
@@ -486,10 +484,10 @@ export default function UsersMenu({
               {isAdmin && (
                 <button
                   onClick={openAdd}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-primary hover:bg-primary/90 active:scale-[0.99] text-primary-foreground rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>Add Person</span>
+                  <span>{t.team.addPerson}</span>
                 </button>
               )}
 
@@ -497,7 +495,7 @@ export default function UsersMenu({
                 {t.teamNotice}{" "}
                 <Link
                   href="/users"
-                  className="font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
                 >
                   {t.manageUsersBtn}
                 </Link>
@@ -540,15 +538,15 @@ export default function UsersMenu({
           {activeTab === "activity" && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1 text-[11px] text-zinc-500">
-                <span>Recent System Activities</span>
+                <span>{t.team.recentActivity}</span>
                 {activities.length > 0 && onClearActivities && (
                   <button
                     onClick={onClearActivities}
                     className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-rose-600 transition-colors cursor-pointer"
-                    title="Clear activity log"
+                    title={t.team.clearActivity}
                   >
                     <RotateCcw className="w-3 h-3" />
-                    Clear
+                    Temizle
                   </button>
                 )}
               </div>

@@ -81,6 +81,6 @@ export function openDatabase(fileName: string, migrations: readonly string[]): D
     // Refuse rather than start over. SQLite's own message does not say which
     // file it means, and the operator is the only one who can act on this.
     const detail = error instanceof Error ? error.message : "unknown error";
-    throw new Error(`Could not open the database at ${file}: ${detail}`);
+    throw new Error(`Veritabanı açılamadı: ${file}: ${detail}`);
   }
 }

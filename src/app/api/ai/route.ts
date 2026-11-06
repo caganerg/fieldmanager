@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
   if ("response" in auth) return auth.response;
 
   if (limiter.isLimited(clientKey(request))) {
-    return tooManyRequests("Too many questions in a row. Please wait a moment.", 60);
+    return tooManyRequests("Çok fazla soru gönderildi. Lütfen biraz bekleyin.", 60);
   }
 
   const parsed = await readJsonBody(request, MAX_BODY_BYTES);
@@ -54,13 +54,13 @@ export async function POST(request: NextRequest) {
 
   const payload = (parsed.body || {}) as Record<string, unknown>;
   if (!isAssistantTopic(payload.topic)) {
-    return NextResponse.json({ error: "Unknown assistant topic." }, { status: 400 });
+    return NextResponse.json({ error: "Bilinmeyen asistan konusu." }, { status: 400 });
   }
 
   const messages = sanitizeMessages(payload.messages);
   if (!isSendable(messages)) {
     return NextResponse.json(
-      { error: `A question is required, and it must be at most ${MAX_QUESTION_CHARS} characters.` },
+      { error: `Bir soru yazın; en fazla ${MAX_QUESTION_CHARS} karakter olabilir.` },
       { status: 400 }
     );
   }
@@ -104,6 +104,6 @@ export async function POST(request: NextRequest) {
     // The detail goes to the log rather than the browser: it can quote the farm
     // records the prompt was built from.
     console.error("Assistant failure:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "The assistant could not answer." }, { status: 500 });
+    return NextResponse.json({ error: "Asistan yanıt veremedi." }, { status: 500 });
   }
 }

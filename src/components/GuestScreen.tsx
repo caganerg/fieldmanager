@@ -25,7 +25,7 @@ export default function GuestScreen() {
     <div className="min-h-dvh flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 shadow-xl">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/20">
             <Trees className="h-5 w-5" />
           </div>
           <div>
@@ -50,9 +50,6 @@ export default function GuestScreen() {
           {t.signInBtn}
         </Link>
 
-        <p className="mt-4 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-          {t.guestHint}
-        </p>
       </div>
     </div>
   );

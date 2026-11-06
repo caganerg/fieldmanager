@@ -10,6 +10,8 @@
  * anything about passwords.
  */
 
+import { t } from "@/lib/translations";
+
 export const USER_ROLES = ["admin", "agronomist", "operator", "viewer"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
@@ -37,7 +39,7 @@ export function defaultActivity(): ActivityItem {
   return {
     id: "act-init",
     user: "Field Manager",
-    action: "Workspace initialized and ready",
+    action: t.activity.workspaceReady,
     timestamp: Date.now(),
     type: "default",
   };

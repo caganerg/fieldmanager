@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Plus, Trash2, ChevronDown, FlaskConical, CalendarDays, Sparkles } from "lucide-react";
+import { Activity, Plus, Trash2, ChevronDown, FlaskConical, CalendarDays, MessageSquareText } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { type FieldPolygon } from "@/components/Map";
@@ -31,6 +31,7 @@ import {
   type SoilDraft,
   type SoilParameter,
 } from "@/lib/soil";
+import { formatDay } from "@/lib/utils";
 
 const MACRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "macro");
 const MICRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "micro");
@@ -183,7 +184,7 @@ export default function SoilAnalysisDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+          <DialogTitle className="flex items-center gap-2 text-brand-600 dark:text-brand-400">
             <Activity className="w-5 h-5" />
             {t.featureSoilAnalysis}
           </DialogTitle>
@@ -201,22 +202,22 @@ export default function SoilAnalysisDialog({
                 fieldName: fields.find((field) => field.id === draft.fieldId)?.name ?? "",
               })
             }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-violet-200 dark:border-violet-900/60 bg-violet-50/60 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-950/60 transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <MessageSquareText className="w-3.5 h-3.5" />
             {t.assistant.ask}
           </button>
 
           {/* Latest reading for the chosen field, so the form opens with context */}
           {latest && (
-            <div className="p-3 rounded-xl border border-emerald-100 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/30">
+            <div className="p-3 rounded-xl border border-brand-100 dark:border-brand-900/50 bg-brand-50/60 dark:bg-brand-950/30">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                <span className="text-xs font-bold uppercase tracking-wide text-brand-800 dark:text-brand-300">
                   {t.soil.latestTitle}
                 </span>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                   <CalendarDays className="w-3 h-3" />
-                  {latest.sampleDate || "—"}
+                  {formatDay(latest.sampleDate) || "—"}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -362,7 +363,7 @@ export default function SoilAnalysisDialog({
               type="submit"
               size="sm"
               disabled={!hasFields}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8"
             >
               {t.soil.save}
             </Button>
@@ -402,7 +403,7 @@ export default function SoilAnalysisDialog({
                             className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
                           />
                           <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                            {analysis.sampleDate || "—"}
+                            {formatDay(analysis.sampleDate) || "—"}
                           </span>
                           <span className="text-zinc-400 truncate">
                             {[analysis.depth && `${analysis.depth} cm`, analysis.texture, analysis.lab]

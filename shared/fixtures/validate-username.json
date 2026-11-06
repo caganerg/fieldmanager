@@ -10,17 +10,17 @@
     {
       "name": "too short",
       "input": "ay",
-      "expected": "Username must be at least 3 characters."
+      "expected": "Kullanıcı adı en az 3 karakter olmalıdır."
     },
     {
       "name": "must start with a letter or digit",
       "input": ".ayse",
-      "expected": "Username may use letters, digits, dot, dash and underscore, and must start with a letter or digit."
+      "expected": "Kullanıcı adında harf, rakam, nokta, tire ve alt çizgi kullanılabilir; harf veya rakamla başlamalıdır."
     },
     {
       "name": "nothing at all",
       "input": "",
-      "expected": "Username must be at least 3 characters."
+      "expected": "Kullanıcı adı en az 3 karakter olmalıdır."
     },
     {
       "name": "digits are fine",

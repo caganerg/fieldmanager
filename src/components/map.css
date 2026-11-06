@@ -36,15 +36,15 @@
 }
 
 .leaflet-top.leaflet-left {
-  top: 4rem !important;
+  top: 0.5rem !important;
   left: 0.5rem !important;
   z-index: 800 !important;
 }
 
 .leaflet-control-zoom {
-  border: none !important;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2) !important;
-  border-radius: 8px !important;
+  border: 1px solid rgb(0 0 0 / 0.15) !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
   overflow: hidden !important;
   opacity: 1 !important;
   visibility: visible !important;
@@ -61,9 +61,9 @@
   color: #333 !important;
   border: none !important;
   border-bottom: 1px solid #e5e7eb !important;
-  width: 36px !important;
-  height: 36px !important;
-  line-height: 36px !important;
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 30px !important;
   font-size: 18px !important;
   display: flex !important;
   align-items: center !important;
@@ -78,4 +78,84 @@
 
 .leaflet-control-zoom a:hover {
   background-color: #f3f4f6 !important;
+}
+
+/* Parcel labels: read as annotations on the survey, not as tooltips. */
+.leaflet-tooltip.field-label {
+  background: rgb(255 255 255 / 0.86);
+  border: 0;
+  border-radius: 2px;
+  box-shadow: none;
+  color: #1c1f1d;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 2px 5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.field-label::before {
+  display: none;
+}
+
+.leaflet-tooltip.field-label span {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: #555b57;
+}
+
+/* Street maps are drawn to be read for roads. Here they are the backdrop to the
+   parcels, so they are turned down rather than swapped for a second provider. */
+.leaflet-tile-pane {
+  filter: saturate(0.5) contrast(0.92) brightness(1.03);
+}
+
+/* The map's own dark theme, chosen apart from the interface's (see theme.ts).
+   OpenStreetMap has no dark tiles to ask for, so these are inverted; hue-rotate
+   puts water and parks back near their own colours. It is on the tile pane
+   alone, so parcels and their labels keep the colours they were given. */
+.map-dark .leaflet-container {
+  background: #1b1d1c;
+}
+
+.map-dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.5) brightness(0.92) contrast(0.92);
+}
+
+.map-dark .leaflet-tooltip.field-label {
+  background: rgb(24 26 25 / 0.86);
+  color: #f1f3f1;
+}
+
+.map-dark .leaflet-tooltip.field-label span {
+  color: #b5bbb7;
+}
+
+.map-dark .leaflet-control-zoom {
+  border-color: rgb(255 255 255 / 0.18) !important;
+}
+
+.map-dark .leaflet-control-zoom a,
+.map-dark .leaflet-control-zoom a:focus,
+.map-dark .leaflet-control-zoom a:active,
+.map-dark .leaflet-control-zoom a:visited {
+  background-color: #232625 !important;
+  color: #e6e8e6 !important;
+  border-bottom-color: rgb(255 255 255 / 0.12) !important;
+}
+
+.map-dark .leaflet-control-zoom a:hover {
+  background-color: #2d312f !important;
+}
+
+.map-dark .leaflet-control-attribution {
+  background: rgb(24 26 25 / 0.8);
+  color: #b5bbb7;
+}
+
+.map-dark .leaflet-control-attribution a {
+  color: #d3d8d4;
 }

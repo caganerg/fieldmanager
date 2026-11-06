@@ -17,21 +17,21 @@ const attempts = createRateLimiter({ windowMs: 5 * 60_000, max: 10 });
 export async function POST(request: NextRequest) {
   const key = clientKey(request);
   if (attempts.isLimited(key)) {
-    return tooManyRequests("Too many sign-in attempts. Try again in a few minutes.", 300);
+    return tooManyRequests("Çok fazla giriş denemesi. Birkaç dakika sonra yeniden deneyin.", 300);
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body is not valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
   }
 
   const source = body as { username?: unknown; password?: unknown } | null;
   const username = normalizeUsername(source?.username);
   const password = typeof source?.password === "string" ? source.password : "";
   if (!username || !password) {
-    return NextResponse.json({ error: "Username and password are required." }, { status: 400 });
+    return NextResponse.json({ error: "Kullanıcı adı ve parola gereklidir." }, { status: 400 });
   }
 
   try {
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       // One message for both a wrong username and a wrong password, so the
       // reply never confirms that an account exists.
       return NextResponse.json(
-        { error: "Username or password is not correct." },
+        { error: "Kullanıcı adı veya parola hatalı." },
         { status: 401 }
       );
     }

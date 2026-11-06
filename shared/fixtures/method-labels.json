@@ -8,7 +8,7 @@
         "kind": "irrigation",
         "method": "drip"
       },
-      "expected": "Drip irrigation"
+      "expected": "Damla sulama"
     },
     {
       "name": "irrigation sprinkler",
@@ -16,7 +16,7 @@
         "kind": "irrigation",
         "method": "sprinkler"
       },
-      "expected": "Sprinkler"
+      "expected": "Yağmurlama"
     },
     {
       "name": "irrigation furrow",
@@ -24,7 +24,7 @@
         "kind": "irrigation",
         "method": "furrow"
       },
-      "expected": "Flood / furrow"
+      "expected": "Salma / karık"
     },
     {
       "name": "irrigation pivot",
@@ -32,7 +32,7 @@
         "kind": "irrigation",
         "method": "pivot"
       },
-      "expected": "Center pivot"
+      "expected": "Merkezi pivot"
     },
     {
       "name": "irrigation other",
@@ -40,7 +40,7 @@
         "kind": "irrigation",
         "method": "other"
       },
-      "expected": "Other"
+      "expected": "Diğer"
     },
     {
       "name": "protection biological",
@@ -48,7 +48,7 @@
         "kind": "protection",
         "method": "biological"
       },
-      "expected": "Biological control"
+      "expected": "Biyolojik mücadele"
     },
     {
       "name": "protection chemical",
@@ -56,7 +56,7 @@
         "kind": "protection",
         "method": "chemical"
       },
-      "expected": "Chemical control"
+      "expected": "Kimyasal mücadele"
     }
   ]
 }

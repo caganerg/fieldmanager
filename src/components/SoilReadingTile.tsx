@@ -25,7 +25,7 @@ export default function SoilReadingTile({
     <div className="rounded-lg bg-white/80 dark:bg-zinc-900/70 px-2 py-1.5 min-w-0">
       <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">{parameter.label}</div>
       <div className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-        {rating ? value : "—"}
+        {rating ? value.replace(".", ",") : "—"}
         {rating && parameter.unit && (
           <span className="text-[10px] font-normal text-zinc-400 ml-1">{parameter.unit}</span>
         )}

@@ -26,6 +26,7 @@ import {
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
 import { type SoilAnalysis } from "@/lib/soil";
 import { defaultActivity, type ActivityItem } from "@/lib/team";
+import { t } from "@/lib/translations";
 
 /**
  * Owns everything the server keeps about the land: the fields and groups
@@ -240,14 +241,14 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
           // leaving a workspace on screen that the server will not serve.
           await refreshSession();
           if (!cancelled) {
-            setError("Your session has ended. Sign in again to keep working.");
+            setError(t.sessionEnded);
             setStatus("error");
           }
           return;
         }
         if (!response.ok) {
           const body = await response.json().catch(() => null);
-          throw new Error(body?.error || `Server responded with ${response.status}.`);
+          throw new Error(body?.error || t.serverResponded.replace("{status}", String(response.status)));
         }
         const document = (await response.json()) as StoredDocument;
         if (cancelled) return;
@@ -276,7 +277,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       } catch (loadError) {
         if (cancelled) return;
         console.error("Could not load field data:", loadError);
-        setError(loadError instanceof Error ? loadError.message : "Could not load saved data.");
+        setError(loadError instanceof Error ? loadError.message : t.loadFailed);
         setStatus("error");
       }
     }
@@ -421,7 +422,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
           setError(
             typeof errorBody?.error === "string"
               ? errorBody.error
-              : "Your session has ended. Sign in again to keep working."
+              : t.sessionEnded
           );
           setStatus("error");
           return "failed";
@@ -441,7 +442,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
 
         if (!response.ok) {
           const errorBody = await response.json().catch(() => null);
-          throw new Error(errorBody?.error || `Server responded with ${response.status}.`);
+          throw new Error(errorBody?.error || t.serverResponded.replace("{status}", String(response.status)));
         }
 
         const document = (await response.json()) as StoredDocument;
@@ -451,7 +452,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         return "saved";
       } catch (saveError) {
         console.error("Could not save field data:", saveError);
-        setError(saveError instanceof Error ? saveError.message : "Could not save changes.");
+        setError(saveError instanceof Error ? saveError.message : t.saveFailed);
         setStatus("error");
         return "failed";
       }

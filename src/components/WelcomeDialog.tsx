@@ -50,7 +50,7 @@ export default function WelcomeDialog() {
     <Dialog open={open} onOpenChange={(next) => { if (!next) dismiss(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-emerald-600">
+          <DialogTitle className="flex items-center gap-2 text-brand-600">
             <Trees className="w-6 h-6" />
             {t.welcomeTitle}
           </DialogTitle>
@@ -70,7 +70,7 @@ export default function WelcomeDialog() {
             {t.weatherDesc}
           </p>
           <Button
-            className="w-full mt-4 bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="w-full mt-4 bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={dismiss}
           >
             {t.startBtn}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Bug, CalendarClock, CalendarDays, Check, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Bug, CalendarClock, CalendarDays, Check, Plus, MessageSquareText, Trash2 } from "lucide-react";
 
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
@@ -35,6 +35,7 @@ import {
   type ProtectionLog,
   type ProtectionMethod,
 } from "@/lib/protection";
+import { formatDay } from "@/lib/utils";
 
 const SELECT_CLASS =
   "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
@@ -104,14 +105,14 @@ function TreatmentList({
                 {log.dose && (
                   <span className="font-medium text-rose-600 dark:text-rose-400">{log.dose}</span>
                 )}
-                <span className="text-zinc-400">{log.date || "—"}</span>
+                <span className="text-zinc-400">{formatDay(log.date) || "—"}</span>
                 {onMarkApplied && (
                   <button
                     type="button"
                     onClick={() => onMarkApplied(log.id)}
                     title={t.protection.markApplied}
                     aria-label={t.protection.markApplied}
-                    className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-emerald-600 dark:hover:text-emerald-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                    className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-brand-600 dark:hover:text-brand-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
@@ -244,23 +245,23 @@ export default function ProtectionDialog({
                 fieldName: fields.find((field) => field.id === draft.fieldId)?.name ?? "",
               })
             }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-violet-200 dark:border-violet-900/60 bg-violet-50/60 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-950/60 transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <MessageSquareText className="w-3.5 h-3.5" />
             {t.assistant.ask}
           </button>
 
           {/* The next thing due on this field, which is the one a plan exists
               to be looked at for. */}
           {next && (
-            <div className="p-3 rounded-xl border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/30">
+            <div className="p-3 rounded-xl border border-brand-100 dark:border-brand-900/50 bg-brand-50/60 dark:bg-brand-950/30">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wide text-brand-800 dark:text-brand-300 flex items-center gap-1.5">
                   <CalendarClock className="w-3.5 h-3.5" />
                   {t.protection.nextPlanned}
                 </span>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {next.date || "—"}
+                  {formatDay(next.date) || "—"}
                 </span>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -290,7 +291,7 @@ export default function ProtectionDialog({
                 </span>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                   <CalendarDays className="w-3 h-3" />
-                  {last.date || "—"}
+                  {formatDay(last.date) || "—"}
                 </span>
               </div>
               <div className="flex items-center gap-2 flex-wrap">

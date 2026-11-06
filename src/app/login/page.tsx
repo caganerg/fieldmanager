@@ -39,7 +39,7 @@ export default function LoginPage() {
     const result = await login(username, password);
     if (!result.ok) {
       setBusy(false);
-      setError(result.error || "Could not sign in.");
+      setError(result.error || t.couldNotSignIn);
       return;
     }
     router.replace("/");
@@ -49,7 +49,7 @@ export default function LoginPage() {
     <div className="min-h-dvh flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center gap-2 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20">
+          <div className="w-12 h-12 rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-lg shadow-brand-600/20">
             <Trees className="w-6 h-6" />
           </div>
           <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
@@ -104,14 +104,11 @@ export default function LoginPage() {
             {busy ? t.signingIn : t.signInBtn}
           </Button>
 
-          <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-            {t.firstRunHint}
-          </p>
         </form>
 
         <Link
           href="/"
-          className="mt-6 flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
+          className="mt-6 flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-brand-600 dark:text-zinc-400 dark:hover:text-brand-400"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           {t.backToMap}

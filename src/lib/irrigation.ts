@@ -145,7 +145,7 @@ export function dueBadgeClass(level: DueLevel): string {
     case "today":
       return "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300";
     case "soon":
-      return "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300";
+      return "bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300";
     default:
       return "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400";
   }

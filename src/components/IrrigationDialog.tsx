@@ -35,6 +35,7 @@ import {
   type IrrigationDraft,
   type IrrigationMethod,
 } from "@/lib/irrigation";
+import { formatDay } from "@/lib/utils";
 
 const SELECT_CLASS =
   "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
@@ -166,7 +167,7 @@ export default function IrrigationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-sky-600 dark:text-sky-400">
+          <DialogTitle className="flex items-center gap-2 text-brand-600 dark:text-brand-400">
             <Droplets className="w-5 h-5" />
             {t.featureIrrigation}
           </DialogTitle>
@@ -176,14 +177,14 @@ export default function IrrigationDialog({
         <div className="space-y-4 py-2">
           {/* Where the chosen field stands right now, so the form opens with context */}
           {summary.last && (
-            <div className="p-3 rounded-xl border border-sky-100 dark:border-sky-900/50 bg-sky-50/60 dark:bg-sky-950/30">
+            <div className="p-3 rounded-xl border border-brand-100 dark:border-brand-900/50 bg-brand-50/60 dark:bg-brand-950/30">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-300">
+                <span className="text-xs font-bold uppercase tracking-wide text-brand-800 dark:text-brand-300">
                   {t.irrigation.lastTitle}
                 </span>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                   <CalendarClock className="w-3 h-3" />
-                  {summary.last.date || "—"} · {methodLabel(summary.last.method)}
+                  {formatDay(summary.last.date) || "—"} · {methodLabel(summary.last.method)}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -198,7 +199,7 @@ export default function IrrigationDialog({
                   hint={
                     lastDepth === null
                       ? undefined
-                      : `${t.irrigation.depth} ${lastDepth.toFixed(1)} mm`
+                      : `${t.irrigation.depth} ${lastDepth.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} mm`
                   }
                 />
                 <Stat
@@ -211,7 +212,7 @@ export default function IrrigationDialog({
                     {t.irrigation.nextTitle}
                   </div>
                   <div className="text-sm font-bold text-zinc-800 dark:text-zinc-100 truncate">
-                    {summary.next || "—"}
+                    {formatDay(summary.next) || "—"}
                   </div>
                   {nextStatus ? (
                     <span
@@ -268,7 +269,7 @@ export default function IrrigationDialog({
                     <button
                       type="button"
                       onClick={() => set("area", String(Math.round(fieldArea)))}
-                      className="text-[10px] text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-[10px] text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Maximize2 className="w-3 h-3" />
                       {t.irrigation.wholeField}
@@ -350,7 +351,7 @@ export default function IrrigationDialog({
                         key={days}
                         type="button"
                         onClick={() => set("nextDate", addDays(draft.date || todayIso(), days))}
-                        className="text-[10px] px-1.5 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-sky-400 hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                        className="text-[10px] px-1.5 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 cursor-pointer"
                       >
                         +{days}
                         {t.irrigation.daysShort}
@@ -373,7 +374,7 @@ export default function IrrigationDialog({
               type="submit"
               size="sm"
               disabled={!hasFields}
-              className="w-full bg-sky-600 hover:bg-sky-700 text-white text-xs h-8"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8"
             >
               {t.irrigation.save}
             </Button>
@@ -402,7 +403,7 @@ export default function IrrigationDialog({
                         {plan.fieldName}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-zinc-400">{plan.date}</span>
+                        <span className="text-zinc-400">{formatDay(plan.date)}</span>
                         {status && (
                           <span
                             className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${dueBadgeClass(status.level)}`}
@@ -438,25 +439,25 @@ export default function IrrigationDialog({
                     >
                       <div className="min-w-0">
                         <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                          {log.date || "—"}
+                          {formatDay(log.date) || "—"}
                         </span>
                         <span className="text-zinc-400 ml-2 truncate">
                           {[
                             methodLabel(log.method),
-                            log.nextDate && `→ ${log.nextDate}`,
+                            log.nextDate && `→ ${formatDay(log.nextDate)}`,
                           ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-medium text-sky-600 dark:text-sky-400">
+                        <span className="font-medium text-brand-600 dark:text-brand-400">
                           {formatArea(log.areaSqm)}
                         </span>
                         <span className="text-zinc-500 dark:text-zinc-400">
                           {log.waterM3 > 0 ? formatWater(log.waterM3) : "—"}
                           {depth !== null && (
-                            <span className="text-zinc-400"> ({depth.toFixed(1)} mm)</span>
+                            <span className="text-zinc-400"> ({depth.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} mm)</span>
                           )}
                         </span>
                         <button

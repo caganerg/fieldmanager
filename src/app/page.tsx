@@ -3,13 +3,14 @@
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 
-import { Trees, MapPin, Settings, Trash2, Edit2, ChevronRight, ChevronDown, Save, X, Plus, Folder, FolderOpen, GripVertical, Palette, Info, Cloud, CloudOff, Loader2, RefreshCw, Eye } from "lucide-react";
+import { MapPin, Settings, Trash2, Edit2, ChevronRight, ChevronDown, Save, X, Plus, Folder, FolderOpen, GripVertical, Palette, Info, Cloud, CloudOff, Loader2, RefreshCw, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type FieldPolygon } from "@/components/Map";
 import type { LatLngTuple } from "leaflet";
 import HistoryControls from "@/components/HistoryControls";
+import OverviewStrip from "@/components/OverviewStrip";
 import ToolsBar from "@/components/ToolsBar";
 import UsersMenu from "@/components/UsersMenu";
 import FieldDataProvider, { useFieldData } from "@/components/FieldDataProvider";
@@ -23,6 +24,8 @@ import WelcomeDialog from "@/components/WelcomeDialog";
 import { ACTIVITY_LIMIT, type ActivityItem } from "@/lib/team";
 import { createId } from "@/lib/utils";
 import { getPolygonArea } from "@/lib/geo";
+import { formatArea, formatDecares } from "@/lib/irrigation";
+import { FIELD_COLORS } from "@/lib/map-constants";
 import { t } from "@/lib/translations";
 
 // Stands in for a group nobody has put a field in yet. A shared constant rather
@@ -106,7 +109,7 @@ function Dashboard() {
 
   // The activity log names the account that did the thing; there is no longer
   // a separate "acting as" choice to get out of step with the session.
-  const activeUserName = user?.name || user?.username || "Someone";
+  const activeUserName = user?.name || user?.username || t.activity.someone;
 
   const addActivity = useCallback((action: string, type: ActivityItem["type"] = "default") => {
     const newAct: ActivityItem = {
@@ -156,11 +159,11 @@ function Dashboard() {
       setFields([...fields, newField]);
       setPendingCoordinates(null);
       setSelectedFieldId(newField.id);
-      addActivity(`Added new field "${newField.name}"${newField.cropType ? ` (${newField.cropType})` : ""}`, "field_add");
+      addActivity(t.activity.addedField.replace("{name}", newField.name), "field_add");
     } else if (selectedFieldId) {
       // Update existing field
       const prevField = fields.find(f => f.id === selectedFieldId);
-      const updatedName = formData.name || prevField?.name || "Field";
+      const updatedName = formData.name || prevField?.name || t.fieldDefaultName;
       setFields(fields.map(f => f.id === selectedFieldId ? {
         ...f,
         name: formData.name,
@@ -170,7 +173,7 @@ function Dashboard() {
         groupId: formData.groupId === "unassigned" ? undefined : formData.groupId,
         color: formData.color || undefined
       } : f));
-      addActivity(`Updated field "${updatedName}"`, "field_edit");
+      addActivity(t.activity.updatedField.replace("{name}", updatedName), "field_edit");
     }
   };
 
@@ -202,7 +205,7 @@ function Dashboard() {
     if (selectedFieldId === id) {
       setSelectedFieldId(null);
     }
-    addActivity(`Deleted field "${targetField?.name || id}"`, "field_delete");
+    addActivity(t.activity.deletedField.replace("{name}", targetField?.name || id), "field_delete");
   };
 
   const handleAddGroup = () => {
@@ -214,7 +217,7 @@ function Dashboard() {
       }]);
       setNewGroupName("");
       setIsAddingGroup(false);
-      addActivity(`Created group "${groupName}"`, "group_add");
+      addActivity(t.activity.createdGroup.replace("{name}", groupName), "group_add");
     }
   };
 
@@ -231,7 +234,7 @@ function Dashboard() {
     if (selectedGroupId === id) {
       setSelectedGroupId(null);
     }
-    addActivity(`Deleted group "${targetGroup?.name || id}"`, "group_add");
+    addActivity(t.activity.deletedGroup.replace("{name}", targetGroup?.name || id), "group_add");
   };
 
   const handleRenameGroup = (id: string, newName: string) => {
@@ -357,23 +360,38 @@ function Dashboard() {
     else fieldsByGroup.set(field.groupId, [field]);
   }
 
+  const fieldsOnMap = selectedGroupId === null ? fields : fieldsByGroup.get(selectedGroupId) ?? NO_FIELDS;
+
+  // Where the view is, rather than the name of the view.
+  const selectedField = fields.find(f => f.id === selectedFieldId);
+  const crumbGroup = groups.find(g => g.id === (selectedField ? selectedField.groupId : selectedGroupId));
+  const breadcrumb = (
+    <span className="flex items-center gap-1.5 min-w-0">
+      <span className={crumbGroup || selectedField ? "text-zinc-500 dark:text-zinc-400" : undefined}>{t.allFields}</span>
+      {crumbGroup && <><ChevronRight className="w-3.5 h-3.5 shrink-0 text-zinc-400" /><span className={selectedField ? "truncate text-zinc-500 dark:text-zinc-400" : "truncate"}>{crumbGroup.name}</span></>}
+      {selectedField && <><ChevronRight className="w-3.5 h-3.5 shrink-0 text-zinc-400" /><span className="truncate">{selectedField.name}</span></>}
+    </span>
+  );
+
+  const isCustomColor = formData.color !== "" && !FIELD_COLORS.some(preset => preset.color === formData.color);
+
   // Check if right panel should be open
   const isRightPanelOpen = pendingCoordinates !== null || selectedFieldId !== null || selectedGroupId !== null;
 
   return (
     <div className="flex h-screen w-full bg-zinc-50 dark:bg-zinc-950">
       {/* Left Sidebar */}
-      <aside className="w-72 border-r bg-white dark:bg-zinc-900 flex flex-col pt-6 shadow-sm z-20">
-        <div className="flex items-center gap-2 mb-8 px-6 text-emerald-600 dark:text-emerald-400">
-          <Trees className="w-8 h-8" />
-          <h1 className="text-xl font-bold tracking-tight">Field Manager</h1>
+      <aside className="w-72 border-r bg-white dark:bg-zinc-900 flex flex-col z-20">
+        <div className="h-14 shrink-0 flex items-center gap-2.5 border-b px-6">
+          <span className="w-2.5 h-2.5 rounded-[1px] bg-brand-700 dark:bg-brand-400" aria-hidden />
+          <h1 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Field Manager</h1>
         </div>
 
-        <div className="px-6 mb-4">
+        <div className="px-6 pt-4 mb-4">
           {isDrawingMode ? (
             <Button
               variant="destructive"
-              className="w-full bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
               onClick={() => {
                 setIsDrawingMode(false);
                 setPendingCoordinates(null);
@@ -396,7 +414,7 @@ function Dashboard() {
               // their work.
               disabled={!canEdit}
               title={canEdit ? undefined : t.readOnlyNotice}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 transition-colors cursor-pointer"
               onClick={() => {
                 setIsDrawingMode(true);
                 setSelectedFieldId(null);
@@ -418,7 +436,7 @@ function Dashboard() {
               <button
                 onClick={() => setIsAddingGroup(!isAddingGroup)}
                 disabled={!canEdit}
-                className="text-zinc-400 hover:text-emerald-500 transition-colors disabled:opacity-40 disabled:hover:text-zinc-400"
+                className="text-zinc-400 hover:text-brand-500 transition-colors disabled:opacity-40 disabled:hover:text-zinc-400"
                 title={canEdit ? t.addNewGroup : t.readOnlyNotice}
               >
                 <Plus className="w-4 h-4" />
@@ -435,7 +453,7 @@ function Dashboard() {
                   onKeyDown={e => e.key === 'Enter' && handleAddGroup()}
                   autoFocus
                 />
-                <Button size="sm" onClick={handleAddGroup} className="h-8 bg-emerald-600 hover:bg-emerald-700">{t.addBtn}</Button>
+                <Button size="sm" onClick={handleAddGroup} className="h-8">{t.addBtn}</Button>
               </div>
             )}
 
@@ -479,7 +497,7 @@ function Dashboard() {
                           }}
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleGroupSelect(group.id); if (!isExpanded) toggleGroupExpand(group.id); } }}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer ${selectedGroupId === group.id && !selectedFieldId
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 font-medium border border-emerald-200 dark:border-emerald-800"
+                            ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
                             : "hover:bg-zinc-100 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 border border-transparent"
                             }`}
                         >
@@ -498,11 +516,11 @@ function Dashboard() {
                               }
                             </span>
                             {isExpanded
-                              ? <FolderOpen className={`w-4 h-4 shrink-0 ${selectedGroupId === group.id && !selectedFieldId ? "text-emerald-500" : "text-amber-500"}`} />
-                              : <Folder className={`w-4 h-4 shrink-0 ${selectedGroupId === group.id && !selectedFieldId ? "text-emerald-500" : "text-zinc-400"}`} />
+                              ? <FolderOpen className="w-4 h-4 shrink-0 text-zinc-500" />
+                              : <Folder className="w-4 h-4 shrink-0 text-zinc-400" />
                             }
                             <span className="truncate">{group.name}</span>
-                            <span className="text-xs text-zinc-400 ml-1">({groupFields.length})</span>
+                            <span className="text-xs text-zinc-400 ml-1">{groupFields.length}</span>
                           </div>
                         </div>
                         <button
@@ -536,7 +554,7 @@ function Dashboard() {
                               <button
                                 onClick={() => handleFieldSelect(field.id)}
                                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-sm transition-colors ${selectedFieldId === field.id
-                                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 font-medium border border-emerald-200 dark:border-emerald-800"
+                                  ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
                                   : "hover:bg-zinc-100 text-zinc-600 dark:hover:bg-zinc-800 dark:text-zinc-400 border border-transparent"
                                   }`}
                               >
@@ -545,7 +563,7 @@ function Dashboard() {
                                   {field.color ? (
                                     <span className="w-3.5 h-3.5 shrink-0 rounded-full border border-zinc-200 dark:border-zinc-600" style={{ backgroundColor: field.color }} />
                                   ) : (
-                                    <MapPin className={`w-3.5 h-3.5 shrink-0 ${selectedFieldId === field.id ? "text-emerald-500" : "text-zinc-400"}`} />
+                                    <MapPin className={`w-3.5 h-3.5 shrink-0 ${selectedFieldId === field.id ? "text-brand-500" : "text-zinc-400"}`} />
                                   )}
                                   <span className="truncate text-[13px]">{field.name}</span>
                                 </div>
@@ -590,7 +608,7 @@ function Dashboard() {
                     <button
                       onClick={() => handleFieldSelect(field.id)}
                       className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors ${selectedFieldId === field.id
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 font-medium border border-emerald-200 dark:border-emerald-800"
+                        ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
                         : "hover:bg-zinc-100 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 border border-transparent"
                         }`}
                     >
@@ -599,7 +617,7 @@ function Dashboard() {
                         {field.color ? (
                           <span className="w-4 h-4 shrink-0 rounded-full border border-zinc-200 dark:border-zinc-600" style={{ backgroundColor: field.color }} />
                         ) : (
-                          <MapPin className={`w-4 h-4 shrink-0 ${selectedFieldId === field.id ? "text-emerald-500" : "text-zinc-400"}`} />
+                          <MapPin className={`w-4 h-4 shrink-0 ${selectedFieldId === field.id ? "text-brand-500" : "text-zinc-400"}`} />
                         )}
                         <span className="truncate">{field.name}</span>
                       </div>
@@ -663,13 +681,13 @@ function Dashboard() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col relative z-0">
-        <header className="h-16 border-b bg-white/80 backdrop-blur-md dark:bg-zinc-900/80 flex items-center justify-between px-6 shadow-sm absolute top-0 w-full z-10 pointer-events-none">
-          <h2 className="text-lg font-semibold text-zinc-800 dark:text-zinc-100 pointer-events-auto">
+      <main className="@container flex-1 min-w-0 flex flex-col relative z-0">
+        <header className="h-14 shrink-0 border-b bg-white dark:bg-zinc-900 flex items-center justify-between gap-4 px-6 z-10">
+          <h2 className="min-w-0 truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
             {isDrawingMode ? (
               <div className="flex items-center gap-2">
-                <span className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1 rounded-full text-sm border border-emerald-200 dark:border-emerald-800 font-medium">
-                  <Edit2 className="w-4 h-4 animate-pulse" />
+                <span className="flex items-center gap-2 text-brand-700 dark:text-brand-300 text-sm font-medium">
+                  <Edit2 className="w-4 h-4" />
                   {t.drawingActive}
                 </span>
                 <button
@@ -677,13 +695,13 @@ function Dashboard() {
                     setIsDrawingMode(false);
                     setPendingCoordinates(null);
                   }}
-                  className="flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 px-2.5 py-1 rounded-full border border-rose-200 dark:border-rose-800 transition-colors shadow-xs cursor-pointer"
+                  className="flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-rose-700 dark:hover:text-rose-400 px-2 py-1 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   {t.cancelDrawing}
                 </button>
               </div>
-            ) : t.mapView}
+            ) : breadcrumb}
           </h2>
           
           <div className="pointer-events-auto flex items-center gap-3 relative">
@@ -707,12 +725,14 @@ function Dashboard() {
           </div>
         </header>
 
+        <OverviewStrip fields={fieldsOnMap} />
+
         {/* Storage notices. Both sit under the header so they cannot be missed,
             and neither blocks the map. */}
         {(reloadedFromServer || !canEdit || (!dataReady && syncStatus === "error")) && (
-          <div className="absolute top-16 left-0 right-0 z-10 px-6 pt-2 pointer-events-none">
+          <div className="relative h-0 z-10"><div className="absolute top-0 left-12 right-0 px-6 pt-2 pointer-events-none">
             {!canEdit && (
-              <div className="pointer-events-auto mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white/90 dark:bg-zinc-800/90 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-200 shadow-sm">
+              <div className="pointer-events-auto mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-200 shadow-sm">
                 <Eye className="w-3.5 h-3.5 shrink-0" />
                 <span className="flex-1">{t.readOnlyNotice}</span>
               </div>
@@ -743,14 +763,15 @@ function Dashboard() {
                 </button>
               </div>
             )}
-          </div>
+          </div></div>
         )}
 
         {/* Map Container */}
-        <div className="flex-1 w-full h-full relative z-0 bg-zinc-200 dark:bg-zinc-800">
+        <div className="flex-1 w-full min-h-0 relative z-0 bg-zinc-200 dark:bg-zinc-800">
           {isMounted && (
             <FieldMap
-              fields={selectedGroupId === null ? fields : fieldsByGroup.get(selectedGroupId) ?? NO_FIELDS}
+              fields={fieldsOnMap}
+              viewKey={selectedGroupId ?? "all"}
               isDrawingMode={isDrawingMode}
               onPolygonCreated={handlePolygonCreated}
               selectedFieldId={selectedFieldId}
@@ -762,9 +783,9 @@ function Dashboard() {
 
       {/* Right Data Panel */}
       {isRightPanelOpen && (
-        <aside className="w-80 border-l bg-white dark:bg-zinc-900 flex flex-col shadow-xl z-20 animate-in slide-in-from-right duration-200">
-          <div className="h-16 flex items-center justify-between px-6 border-b">
-            <h2 className="font-semibold text-zinc-800 dark:text-zinc-100">
+        <aside className="w-80 shrink-0 border-l bg-white dark:bg-zinc-900 flex flex-col z-20">
+          <div className="h-14 shrink-0 flex items-center justify-between px-6 border-b">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
               {selectedGroupId !== null && !selectedFieldId && !pendingCoordinates
                 ? t.groupDetail
                 : pendingCoordinates
@@ -776,7 +797,7 @@ function Dashboard() {
                 handleCancelForm();
                 setSelectedGroupId(null);
               }}
-              className="p-2 -mr-2 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 rounded-full transition-colors"
+              className="p-2 -mr-2 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -809,7 +830,7 @@ function Dashboard() {
                       {uniqueCrops.length > 0 ? (
                         <div className="flex flex-wrap gap-2">
                           {uniqueCrops.map(crop => (
-                            <span key={crop} className="px-2 py-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 rounded-md text-sm border border-emerald-100 dark:border-emerald-800">
+                            <span key={crop} className="px-2 py-1 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-400 rounded-md text-sm border border-brand-100 dark:border-brand-800">
                               {crop}
                             </span>
                           ))}
@@ -838,23 +859,14 @@ function Dashboard() {
                   const coords = pendingCoordinates || fields.find(f => f.id === selectedFieldId)?.coordinates;
                   if (!coords || coords.length < 3) return null;
                   const areaM2 = getPolygonArea(coords);
-                  const areaDekar = areaM2 / 1000;
                   return (
-                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-900/15 border border-emerald-200 dark:border-emerald-800/50 p-4">
-                      <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-3">{t.fieldArea}</div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-white dark:bg-zinc-900/60 rounded-lg p-3 text-center">
-                          <div className="text-lg font-bold text-zinc-800 dark:text-zinc-100">
-                            {areaM2 >= 1000 ? `${(areaM2 / 1000).toFixed(1)}k` : Math.round(areaM2).toLocaleString('tr-TR')}
-                          </div>
-                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">m²</div>
-                        </div>
-                        <div className="bg-white dark:bg-zinc-900/60 rounded-lg p-3 text-center">
-                          <div className="text-lg font-bold text-zinc-800 dark:text-zinc-100">
-                            {areaDekar.toFixed(2)}
-                          </div>
-                          <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t.decares}</div>
-                        </div>
+                    <div className="border-y border-zinc-200 dark:border-zinc-800 py-2.5 text-sm">
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-zinc-500 dark:text-zinc-400">{t.fieldArea}</span>
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">{formatDecares(areaM2)}</span>
+                      </div>
+                      <div className="flex items-baseline justify-end text-xs text-zinc-500 dark:text-zinc-400">
+                        {formatArea(areaM2)}
                       </div>
                     </div>
                   );
@@ -911,24 +923,16 @@ function Dashboard() {
                     {t.fieldColor}
                   </Label>
                   <div className="flex flex-wrap gap-2">
-                    {[
-                      { color: '#22c55e', name: '{t.colorNames.green}' },
-                      { color: '#ef4444', name: '{t.colorNames.red}' },
-                      { color: '#3b82f6', name: '{t.colorNames.blue}' },
-                      { color: '#f97316', name: '{t.colorNames.orange}' },
-                      { color: '#8b5cf6', name: '{t.colorNames.purple}' },
-                      { color: '#eab308', name: '{t.colorNames.yellow}' },
-                      { color: '#ec4899', name: '{t.colorNames.pink}' },
-                      { color: '#06b6d4', name: '{t.colorNames.turquoise}' },
-                    ].map(preset => (
+                    {FIELD_COLORS.map(preset => (
                       <button
                         key={preset.color}
                         type="button"
-                        title={preset.name}
+                        title={t.colorNames[preset.name]}
+                        aria-label={t.colorNames[preset.name]}
                         onClick={() => setFormData({ ...formData, color: formData.color === preset.color ? '' : preset.color })}
-                        className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-110 ${formData.color === preset.color
-                          ? 'border-zinc-800 dark:border-white ring-2 ring-offset-2 ring-zinc-400 scale-110'
-                          : 'border-zinc-200 dark:border-zinc-600'
+                        className={`w-7 h-7 rounded transition-shadow ${formData.color === preset.color
+                          ? 'ring-2 ring-offset-2 ring-zinc-800 dark:ring-white dark:ring-offset-zinc-900'
+                          : ''
                           }`}
                         style={{ backgroundColor: preset.color }}
                       />
@@ -938,16 +942,16 @@ function Dashboard() {
                     <label className="relative cursor-pointer">
                       <input
                         type="color"
-                        value={formData.color || '#22c55e'}
+                        value={formData.color || FIELD_COLORS[0].color}
                         onChange={(e) => setFormData({ ...formData, color: e.target.value })}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
                       <div
-                        className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all hover:scale-110 ${formData.color && !['#22c55e', '#ef4444', '#3b82f6', '#f97316', '#8b5cf6', '#eab308', '#ec4899', '#06b6d4'].includes(formData.color)
-                          ? 'border-zinc-800 dark:border-white ring-2 ring-offset-2 ring-zinc-400 scale-110'
-                          : 'border-zinc-200 dark:border-zinc-600'
+                        className={`w-7 h-7 rounded flex items-center justify-center transition-shadow ${isCustomColor
+                          ? 'ring-2 ring-offset-2 ring-zinc-800 dark:ring-white dark:ring-offset-zinc-900'
+                          : ''
                           }`}
-                        style={{ backgroundColor: formData.color && !['#22c55e', '#ef4444', '#3b82f6', '#f97316', '#8b5cf6', '#eab308', '#ec4899', '#06b6d4'].includes(formData.color) ? formData.color : '#d1d5db' }}
+                        style={{ backgroundColor: isCustomColor ? formData.color : '#d1d5db' }}
                       >
                         <Plus className="w-3.5 h-3.5 text-white drop-shadow-sm" />
                       </div>
@@ -978,19 +982,19 @@ function Dashboard() {
           </div>
 
           {(selectedFieldId || pendingCoordinates) && (
-            <div className="p-4 border-t bg-zinc-50 dark:bg-zinc-900/50 flex gap-2">
+            <div className="px-6 py-3 border-t flex items-center justify-between gap-2">
               {!pendingCoordinates && (
                 <Button
-                  variant="destructive"
+                  variant="ghost"
                   type="button"
-                  className="flex-1"
+                  className="text-zinc-500 hover:text-rose-700 dark:hover:text-rose-400"
                   onClick={() => selectedFieldId && handleDeleteField(selectedFieldId)}
                 >
                   {t.deleteBtn}
                 </Button>
               )}
               <Button
-                className={`flex-1 ${pendingCoordinates ? "w-full" : ""}`}
+                className="ml-auto"
                 onClick={handleSaveField}
               >
                 <Save className="w-4 h-4 mr-2" />

@@ -53,15 +53,15 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body is not valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
   }
 
   const source = body as Record<string, unknown> | null;
   const name = typeof source?.name === "string" ? source.name.trim() : "";
-  if (!name) return NextResponse.json({ error: "A name is required." }, { status: 400 });
+  if (!name) return NextResponse.json({ error: "Ad gereklidir." }, { status: 400 });
 
   if (!isAccountRole(source?.role)) {
-    return NextResponse.json({ error: "Pick a role for this person." }, { status: 400 });
+    return NextResponse.json({ error: "Bu kişi için bir rol seçin." }, { status: 400 });
   }
 
   const username = normalizeUsername(source?.username);

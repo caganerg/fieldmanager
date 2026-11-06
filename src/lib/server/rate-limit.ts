@@ -92,7 +92,7 @@ export async function readJsonBody(
   maxBytes: number
 ): Promise<{ body: unknown } | { response: NextResponse }> {
   const tooLarge = () => ({
-    response: NextResponse.json({ error: "Payload too large." }, { status: 413 }),
+    response: NextResponse.json({ error: "İstek çok büyük." }, { status: 413 }),
   });
 
   if (Number(request.headers.get("content-length") || 0) > maxBytes) return tooLarge();
@@ -104,7 +104,7 @@ export async function readJsonBody(
   } catch {
     return {
       response: NextResponse.json(
-        { error: "Request body is not valid JSON." },
+        { error: "İstek gövdesi geçerli JSON değil." },
         { status: 400 }
       ),
     };

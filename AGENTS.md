@@ -85,6 +85,34 @@ The server stays in TypeScript. A move to a separate Rust service was started
 and dropped: it kept Next.js and added a second process, for no measured need.
 The last state of that work is commit `a817de9`.
 
+## The interface
+
+The interface is in Turkish, all of it, including what the server says: every
+visible string is in `src/lib/translations.ts`, the soil bands are in
+`shared/soil-parameters.json`, and route errors reach the screen as they are.
+Numbers and dates are written the Turkish way through `formatDecares`,
+`formatArea` and `formatDay` rather than by hand. The system prompt stays in
+English because the model is its reader; the model answers in the language of
+the question.
+
+The look is meant to read as a survey record, not as a SaaS dashboard. There is
+one accent, the `brand` scale in `globals.css`, and the shade is decided there
+and nowhere else. Amber and rose carry status and nothing decorative; icons and
+tool buttons are neutral. Surfaces are separated by hairlines, so no gradients,
+no blur, and the shadow scale is deliberately flat. `FIELD_COLORS` in
+`map-constants.ts` are earth tones for the same reason.
+
+`MapFraming` in `Map.tsx` is what keeps the map on the land: it frames the
+fields when they arrive and when a group is picked, goes to a parcel when one is
+selected, and watches the container, because the side panel narrows the map
+without the window changing and Leaflet cannot see that by itself. The basemap is
+OpenStreetMap, turned down in `map.css`, and its theme is a choice of its own:
+`theme.ts` puts `map-dark` on `<html>` beside `dark`, and the settings dialog
+offers light, dark or the interface's. Both are browser preferences, so they stay
+in `localStorage`. There is no satellite layer: Esri's
+World Imagery is not free for commercial use, so adding one is a licensing
+decision first.
+
 ## Field data lives on the server
 
 Fields, groups, soil analyses, the irrigation, fertilization and crop protection
@@ -261,7 +289,7 @@ and planned — because a plan has not happened and advising on the strength of 
 spray that was only pencilled in is the failure worth designing against. A
 `general` one gets a register of the fields and the record counts, and none of
 the detail. Measurements are rendered with the band
-they fall in ("Organic Matter 1.4 % (Low)") using the same `rateMeasurement`
+they fall in ("Organik Madde 1.4 % (Düşük)") using the same `rateMeasurement`
 the dialogs display, so the answer and the screen cannot disagree about what
 counts as low. The caps at the top of the file are a token budget, not a
 formality: every line is billed on every turn of the conversation.

@@ -43,17 +43,17 @@ import { useAccounts } from "@/lib/use-accounts";
  */
 
 const ROLE_BADGE: Record<string, string> = {
-  admin: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
-  agronomist: "bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800",
+  admin: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
+  agronomist: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
   operator: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-  viewer: "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+  viewer: "bg-zinc-100 text-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800",
 };
 
 function formatDate(value?: string): string {
   if (!value) return t.neverSignedIn;
   const parsed = Date.parse(value);
   if (Number.isNaN(parsed)) return t.neverSignedIn;
-  return new Date(parsed).toLocaleDateString(undefined, {
+  return new Date(parsed).toLocaleDateString("tr-TR", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -70,7 +70,7 @@ function useFieldNames(enabled: boolean): { id: string; name: string }[] {
     enabled ? "/api/data" : null,
     async (url: string) => {
       const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not read the fields.");
+      if (!response.ok) throw new Error(t.couldNotLoadFields);
       return response.json();
     },
     { revalidateOnFocus: false }
@@ -116,7 +116,7 @@ export default function UsersPage() {
   };
 
   const removeAccount = async (account: PublicAccount) => {
-    if (!window.confirm(`Remove "${account.name}" from the team? This cannot be undone.`)) return;
+    if (!window.confirm(t.team.confirmRemove.replace("{name}", account.name))) return;
     const result = await deleteAccount(account.id);
     if (!result.ok) {
       setActionError(result.error);
@@ -138,19 +138,19 @@ export default function UsersPage() {
 
   return (
     <div className="min-h-dvh bg-zinc-100 dark:bg-zinc-950">
-      <header className="h-16 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md">
+      <header className="h-16 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80">
         <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
+              className="flex items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-brand-600 dark:text-zinc-400 dark:hover:text-brand-400"
             >
               <ArrowLeft className="w-4 h-4" />
               {t.backToMap}
             </Link>
             <span className="h-4 w-px bg-zinc-200 dark:bg-zinc-700" />
             <h1 className="flex items-center gap-2 text-base font-semibold text-zinc-800 dark:text-zinc-100">
-              <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <Users className="w-4 h-4 text-brand-600 dark:text-brand-400" />
               {t.accountsTitle}
             </h1>
           </div>
@@ -167,7 +167,7 @@ export default function UsersPage() {
 
       <main className="mx-auto max-w-5xl px-6 py-8 space-y-8">
         {notice && (
-          <p className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+          <p className="rounded-lg border border-brand-200 dark:border-brand-900 bg-brand-50 dark:bg-brand-950/60 px-3 py-2 text-xs text-brand-700 dark:text-brand-300">
             {notice}
           </p>
         )}
@@ -231,7 +231,7 @@ export default function UsersPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 px-6 py-4">
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-                <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <Users className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                 {t.usersTitle} ({accounts.length})
               </h2>
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{t.accountsDesc}</p>
@@ -243,7 +243,7 @@ export default function UsersPage() {
                 ) : (
                   <RotateCcw className="w-3.5 h-3.5" />
                 )}
-                Refresh
+                Yenile
               </Button>
               {isAdmin && (
                 <Button size="sm" onClick={openAdd}>
@@ -286,8 +286,8 @@ export default function UsersPage() {
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-50">
                         {account.name || account.username}
                         {isMe && (
-                          <span className="rounded bg-emerald-100 px-1.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
-                            You
+                          <span className="rounded bg-brand-100 px-1.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-900/60 dark:text-brand-300">
+                            Siz
                           </span>
                         )}
                         <span
@@ -315,9 +315,7 @@ export default function UsersPage() {
                         {account.email || "—"} ·{" "}
                         {hasAllFields(account)
                           ? t.allFieldsAccess
-                          : `${account.assignedFieldIds.length} ${
-                              account.assignedFieldIds.length === 1 ? "field" : "fields"
-                            }`}
+                          : t.team.fieldCount.replace("{n}", String(account.assignedFieldIds.length))}
                         {isAdmin && ` · ${t.lastSignIn}: ${formatDate(account.lastLoginAt)}`}
                       </p>
                     </div>

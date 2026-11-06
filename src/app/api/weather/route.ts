@@ -18,7 +18,7 @@ const UPSTREAM_TIMEOUT_MS = 15_000;
 export async function GET(request: NextRequest) {
   if (limiter.isLimited(clientKey(request))) {
     return tooManyRequests(
-      "Too many weather requests. Please slow down and try again shortly.",
+      "Çok fazla hava durumu isteği. Lütfen kısa süre sonra yeniden deneyin.",
       60
     );
   }
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   const rawLon = searchParams.get("lon");
 
   if (!rawLat || !rawLon) {
-    return NextResponse.json({ error: "Latitude and longitude are required." }, { status: 400 });
+    return NextResponse.json({ error: "Enlem ve boylam gereklidir." }, { status: 400 });
   }
 
   // Stricter than `parseFloat`, which would read "41.5abc" as 41.5. The only
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
 
   // Validate coordinates to prevent parameter injection & invalid geo queries
   if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-    return NextResponse.json({ error: "Invalid coordinate values provided." }, { status: 400 });
+    return NextResponse.json({ error: "Koordinat değerleri geçersiz." }, { status: 400 });
   }
 
   // The key is only ever read from the server environment. It is never accepted
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
     // `configured: false` lets the client show a setup hint rather than an error.
     return NextResponse.json({
       configured: false,
-      error: "Weather is not configured on this server. Set OPENWEATHER_API_KEY in .env.local."
+      error: "Hava durumu bu sunucuda yapılandırılmamış."
     }, { status: 503 });
   }
 
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
   if (!/^[a-zA-Z0-9_-]{16,64}$/.test(API_KEY)) {
     return NextResponse.json({
       configured: false,
-      error: "The configured OPENWEATHER_API_KEY is malformed."
+      error: "Tanımlı OPENWEATHER_API_KEY biçimi hatalı."
     }, { status: 503 });
   }
 
@@ -67,8 +67,8 @@ export async function GET(request: NextRequest) {
     const encodedKey = encodeURIComponent(API_KEY);
 
     const urls = [
-      `https://api.openweathermap.org/data/2.5/weather?lat=${encodedLat}&lon=${encodedLon}&appid=${encodedKey}&units=metric&lang=en`,
-      `https://api.openweathermap.org/data/2.5/forecast?lat=${encodedLat}&lon=${encodedLon}&appid=${encodedKey}&units=metric&lang=en`
+      `https://api.openweathermap.org/data/2.5/weather?lat=${encodedLat}&lon=${encodedLon}&appid=${encodedKey}&units=metric&lang=tr`,
+      `https://api.openweathermap.org/data/2.5/forecast?lat=${encodedLat}&lon=${encodedLon}&appid=${encodedKey}&units=metric&lang=tr`
     ];
 
     const [currentRes, forecastRes] = await Promise.all(
@@ -85,7 +85,7 @@ export async function GET(request: NextRequest) {
     );
 
     if (!currentRes.ok || !forecastRes.ok) {
-      const errorMsg = !currentRes.ok && currentRes.status === 401 ? "Invalid API Key." : "Could not fetch weather data from upstream provider.";
+      const errorMsg = !currentRes.ok && currentRes.status === 401 ? "API anahtarı geçersiz." : "Hava durumu sağlayıcısından veri alınamadı.";
       return NextResponse.json({ error: errorMsg }, { status: 502 });
     }
 
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
     
   } catch (error) {
     console.error("Weather API request failure:", error instanceof Error ? error.message : "Unknown error");
-    return NextResponse.json({ error: "Internal server error occurred." }, { status: 500 });
+    return NextResponse.json({ error: "Sunucu hatası oluştu." }, { status: 500 });
   }
 }
 

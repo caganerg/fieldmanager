@@ -23,7 +23,7 @@ export default function HistoryControls() {
   const buttonClass =
     "flex items-center justify-center w-8 h-8 transition-colors text-zinc-600 dark:text-zinc-300 " +
     "enabled:cursor-pointer enabled:hover:bg-zinc-50 dark:enabled:hover:bg-zinc-800/80 " +
-    "enabled:hover:text-emerald-600 dark:enabled:hover:text-emerald-400 " +
+    "enabled:hover:text-brand-600 dark:enabled:hover:text-brand-400 " +
     "disabled:text-zinc-300 dark:disabled:text-zinc-700 disabled:cursor-not-allowed";
 
   return (

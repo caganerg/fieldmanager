@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Request body is not valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
   }
 
   const source = body as { currentPassword?: unknown; newPassword?: unknown } | null;
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
   if (newPassword === currentPassword) {
     return NextResponse.json(
-      { error: "The new password must be different from the current one." },
+      { error: "Yeni parola mevcut paroladan farklı olmalıdır." },
       { status: 400 }
     );
   }

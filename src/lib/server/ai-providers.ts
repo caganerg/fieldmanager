@@ -87,7 +87,7 @@ const OLLAMA_TIMEOUT_MS = 5 * 60_000;
 const OLLAMA_CONTEXT_TOKENS = 8192;
 
 function emptyAnswer(): never {
-  throw new AiProviderError("The provider returned an empty answer.", 502);
+  throw new AiProviderError("Sağlayıcı boş yanıt döndürdü.", 502);
 }
 
 async function callAnthropic({ apiKey, model, system, messages }: AiCall): Promise<string> {
@@ -114,7 +114,7 @@ async function callAnthropic({ apiKey, model, system, messages }: AiCall): Promi
       .trim();
 
     if (response.stop_reason === "refusal") {
-      throw new AiProviderError("The model declined to answer that question.", 422);
+      throw new AiProviderError("Model bu soruyu yanıtlamayı reddetti.", 422);
     }
     return text === "" ? emptyAnswer() : text;
   } catch (error) {
@@ -122,15 +122,15 @@ async function callAnthropic({ apiKey, model, system, messages }: AiCall): Promi
     // Most specific first: an operator whose key is wrong needs a different
     // message from a farm that has simply asked too much this minute.
     if (error instanceof Anthropic.AuthenticationError) {
-      throw new AiProviderError("The provider rejected the configured API key.", 502);
+      throw new AiProviderError("Sağlayıcı tanımlı API anahtarını reddetti.", 502);
     }
     if (error instanceof Anthropic.RateLimitError) {
-      throw new AiProviderError("The provider is rate limiting this key.", 429);
+      throw new AiProviderError("Sağlayıcı bu anahtarı sınırlıyor.", 429);
     }
     if (error instanceof Anthropic.APIError) {
-      throw new AiProviderError(`The provider returned an error (${error.status}).`, 502);
+      throw new AiProviderError(`Sağlayıcı hata döndürdü (${error.status}).`, 502);
     }
-    throw new AiProviderError("Could not reach the provider.", 502);
+    throw new AiProviderError("Sağlayıcıya ulaşılamadı.", 502);
   }
 }
 
@@ -156,23 +156,23 @@ async function postJson(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    throw new AiProviderError("Could not reach the provider.", 502);
+    throw new AiProviderError("Sağlayıcıya ulaşılamadı.", 502);
   }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     console.error(`${label} request failed (${response.status}):`, detail.slice(0, 500));
     if (response.status === 401 || response.status === 403) {
-      throw new AiProviderError("The provider rejected the configured API key.", 502);
+      throw new AiProviderError("Sağlayıcı tanımlı API anahtarını reddetti.", 502);
     }
     if (response.status === 429) {
-      throw new AiProviderError("The provider is rate limiting this key.", 429);
+      throw new AiProviderError("Sağlayıcı bu anahtarı sınırlıyor.", 429);
     }
-    throw new AiProviderError(`The provider returned an error (${response.status}).`, 502);
+    throw new AiProviderError(`Sağlayıcı hata döndürdü (${response.status}).`, 502);
   }
 
   return response.json().catch(() => {
-    throw new AiProviderError("The provider returned a malformed response.", 502);
+    throw new AiProviderError("Sağlayıcı geçersiz yanıt döndürdü.", 502);
   });
 }
 

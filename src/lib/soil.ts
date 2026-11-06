@@ -72,8 +72,8 @@ export interface SoilParameter {
 /**
  * The interpretation table, read from `shared/soil-parameters.json`.
  *
- * The server renders the same bands into the assistant's prompt ("Organic
- * Matter 1.4 % (Low)") that the dialogs draw, so there is one table and
+ * The server renders the same bands into the assistant's prompt ("Organik
+ * Madde 1.4 % (Düşük)") that the dialogs draw, so there is one table and
  * `rateMeasurement` below is its only reader.
  * `shared/fixtures/rate-measurement.json` pins what it answers.
  */
@@ -168,7 +168,7 @@ export function measuredKeys(
 
 const LEVEL_BADGES: Record<SoilLevel, string> = {
   low: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
-  optimal: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+  optimal: "bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300",
   high: "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
 };
 

@@ -26,6 +26,7 @@ import {
   type PublicAccount,
 } from "@/lib/auth";
 import { useAccounts, type AccountInput } from "@/lib/use-accounts";
+import { t } from "@/lib/translations";
 
 /**
  * Adding or editing one person, used by both the team panel and the Users page
@@ -38,7 +39,7 @@ import { useAccounts, type AccountInput } from "@/lib/use-accounts";
  */
 
 const SELECT_CLASS =
-  "w-full h-9 px-2.5 bg-background border border-input rounded-md text-xs outline-none focus:ring-1 focus:ring-emerald-500";
+  "w-full h-9 px-2.5 bg-background border border-input rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-500";
 
 interface FormState {
   name: string;
@@ -107,7 +108,7 @@ export default function AccountDialog({
     event.preventDefault();
     if (busy) return;
     if (!form.name.trim()) {
-      setError("A name is required.");
+      setError(t.team.nameRequired);
       return;
     }
 
@@ -145,7 +146,7 @@ export default function AccountDialog({
 
   const handleDelete = async () => {
     if (!account) return;
-    if (!window.confirm(`Remove "${account.name}" from the team? This cannot be undone.`)) return;
+    if (!window.confirm(t.team.confirmRemove.replace("{name}", account.name))) return;
     setBusy(true);
     const result = await deleteAccount(account.id);
     setBusy(false);
@@ -164,11 +165,11 @@ export default function AccountDialog({
           <DialogTitle className="flex items-center justify-between text-base font-bold text-zinc-900 dark:text-zinc-100">
             <span className="flex items-center gap-2">
               {editing ? (
-                <Edit className="w-5 h-5 text-emerald-600" />
+                <Edit className="w-5 h-5 text-brand-600" />
               ) : (
-                <UserPlus className="w-5 h-5 text-emerald-600" />
+                <UserPlus className="w-5 h-5 text-brand-600" />
               )}
-              {editing ? "Edit Person" : "Add Person"}
+              {editing ? t.team.editPerson : t.team.addPerson}
             </span>
             {editing && isAdmin && !isSelf && (
               <button
@@ -177,23 +178,23 @@ export default function AccountDialog({
                 className="text-xs text-rose-600 hover:text-rose-700 flex items-center gap-1 p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Delete
+                Sil
               </button>
             )}
           </DialogTitle>
           <DialogDescription className="text-xs text-zinc-500 dark:text-zinc-400">
             {isAdmin
-              ? "Profile, role, field access and — if this person should be able to sign in — a username and password."
-              : "You can keep your own profile up to date. Roles and sign-in details are an administrator's to change."}
+              ? t.team.formHintAdmin
+              : t.team.formHintSelf}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-3">
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Full Name</Label>
+            <Label className="text-xs font-semibold">Ad soyad</Label>
             <Input
               required
-              placeholder="e.g. Ayşe Yılmaz"
+              placeholder="Örn. Ayşe Yılmaz"
               value={form.name}
               onChange={(event) => patch({ name: event.target.value })}
               className="h-9 text-xs"
@@ -202,7 +203,7 @@ export default function AccountDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Email Address</Label>
+              <Label className="text-xs font-semibold">E-posta</Label>
               <Input
                 type="email"
                 placeholder="ayse@example.com"
@@ -212,7 +213,7 @@ export default function AccountDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Phone Number</Label>
+              <Label className="text-xs font-semibold">Telefon</Label>
               <Input
                 value={form.phone}
                 onChange={(event) => patch({ phone: event.target.value })}
@@ -222,7 +223,7 @@ export default function AccountDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Role</Label>
+            <Label className="text-xs font-semibold">Rol</Label>
             <select
               value={form.role}
               disabled={!isAdmin || isSelf}
@@ -236,14 +237,14 @@ export default function AccountDialog({
               ))}
             </select>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
-              {isSelf && isAdmin ? "You cannot change your own role." : ROLE_ACCESS[form.role]}
+              {isSelf && isAdmin ? t.team.ownRole : ROLE_ACCESS[form.role]}
             </p>
           </div>
 
           {/* Field assignment: which fields this person is responsible for. */}
           <div className="space-y-2 p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold">Assigned Fields</Label>
+              <Label className="text-xs font-semibold">Atanan tarlalar</Label>
               <label className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
                 <input
                   type="checkbox"
@@ -255,16 +256,16 @@ export default function AccountDialog({
                       assignedFieldIds: event.target.checked ? [] : fields.map((f) => f.id),
                     })
                   }
-                  className="rounded text-emerald-600 focus:ring-emerald-500"
+                  className="rounded text-brand-600 focus:ring-brand-500"
                 />
-                All Fields
+                {t.team.allFields}
               </label>
             </div>
 
             {!form.allFields && (
               <div className="space-y-1.5 max-h-32 overflow-y-auto pt-1">
                 {fields.length === 0 ? (
-                  <p className="text-[11px] text-zinc-400">No fields added to the map yet.</p>
+                  <p className="text-[11px] text-zinc-400">Haritaya henüz tarla eklenmedi.</p>
                 ) : (
                   fields.map((field) => (
                     <label
@@ -282,7 +283,7 @@ export default function AccountDialog({
                               : form.assignedFieldIds.filter((id) => id !== field.id),
                           })
                         }
-                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                        className="rounded text-brand-600 focus:ring-brand-500"
                       />
                       <span>{field.name}</span>
                     </label>
@@ -296,16 +297,16 @@ export default function AccountDialog({
           {isAdmin && (
             <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
-                <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
+                <KeyRound className="w-3.5 h-3.5 text-brand-600" />
                 Sign-in
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Username</Label>
+                  <Label className="text-xs font-semibold">Kullanıcı adı</Label>
                   <Input
                     value={form.username}
-                    placeholder="none"
+                    placeholder="yok"
                     disabled={isSelf}
                     onChange={(event) =>
                       patch({ username: normalizeUsername(event.target.value) })
@@ -315,12 +316,12 @@ export default function AccountDialog({
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">
-                    {account?.hasLogin ? "New password" : "Password"}
+                    {account?.hasLogin ? t.newPasswordLabel : t.team.password}
                   </Label>
                   <Input
                     type="password"
                     autoComplete="new-password"
-                    placeholder={account?.hasLogin ? "leave blank to keep" : ""}
+                    placeholder={account?.hasLogin ? "değiştirmek istemiyorsanız boş bırakın" : ""}
                     disabled={isSelf}
                     value={form.password}
                     onChange={(event) => patch({ password: event.target.value })}
@@ -330,11 +331,11 @@ export default function AccountDialog({
               </div>
 
               <p className="flex items-start gap-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-brand-600" />
                 <span>
                   {isSelf
-                    ? "Your own username and password are changed from your profile, where the current password is asked for first."
-                    : `Leave both blank for somebody who has no reason to sign in yet. A password must be at least ${MIN_PASSWORD_LENGTH} characters; the person is asked to replace it after signing in, and clearing the username takes the login away again.`}
+                    ? t.team.ownCredentials
+                    : t.team.credentialsHint.replace("{n}", String(MIN_PASSWORD_LENGTH))}
                 </span>
               </p>
             </div>
@@ -353,15 +354,15 @@ export default function AccountDialog({
               onClick={() => onOpenChange(false)}
               className="h-9 text-xs cursor-pointer"
             >
-              Cancel
+              Vazgeç
             </Button>
             <Button
               type="submit"
               disabled={busy}
-              className="h-9 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+              className="h-9 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-semibold cursor-pointer"
             >
               {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              {editing ? "Save Changes" : "Add Person"}
+              {editing ? t.team.saveChanges : t.team.addPerson}
             </Button>
           </div>
         </form>

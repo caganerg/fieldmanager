@@ -73,7 +73,7 @@ export default function ChangePasswordDialog({
     const result = await changePassword(currentPassword, newPassword);
     setBusy(false);
     if (!result.ok) {
-      setError(result.error || "Could not change the password.");
+      setError(result.error || t.couldNotChangePassword);
       return;
     }
     setDone(true);
@@ -84,7 +84,7 @@ export default function ChangePasswordDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+          <DialogTitle className="flex items-center gap-2 text-brand-600 dark:text-brand-400">
             {nudge ? <ShieldAlert className="w-5 h-5" /> : <KeyRound className="w-5 h-5" />}
             {nudge ? t.changePasswordTitle : t.changePasswordBtn}
           </DialogTitle>
@@ -137,7 +137,7 @@ export default function ChangePasswordDialog({
             </p>
           )}
           {done && (
-            <p className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+            <p className="rounded-lg border border-brand-200 dark:border-brand-900 bg-brand-50 dark:bg-brand-950/60 px-3 py-2 text-xs text-brand-700 dark:text-brand-300">
               {t.passwordChanged}
             </p>
           )}

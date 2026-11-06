@@ -14,3 +14,16 @@ export function createId(): string {
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
+
+const dayFormat = new Intl.DateTimeFormat("tr-TR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** A stored `YYYY-MM-DD` the way it is written here: 01.03.2026. */
+export function formatDay(iso: string): string {
+  const parsed = Date.parse(iso);
+  return Number.isNaN(parsed) ? iso : dayFormat.format(parsed);
+}

@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    return failure(error, `Could not read the data file at ${dataFileLocation()}.`);
+    return failure(error, `Veri dosyası okunamadı: ${dataFileLocation()}`);
   }
 }
 
@@ -50,7 +50,7 @@ export async function PUT(request: NextRequest) {
   if ("response" in auth) return auth.response;
 
   if (limiter.isLimited(clientKey(request))) {
-    return tooManyRequests("Too many writes. Please slow down and try again shortly.", 60);
+    return tooManyRequests("Çok fazla kayıt isteği. Lütfen kısa süre sonra yeniden deneyin.", 60);
   }
 
   const parsed = await readJsonBody(request, MAX_BODY_BYTES);
@@ -60,7 +60,7 @@ export async function PUT(request: NextRequest) {
   const revision = Number(payload?.revision);
   if (!payload || !Number.isFinite(revision) || revision < 0) {
     return NextResponse.json(
-      { error: "A numeric `revision` and a `data` object are required." },
+      { error: "Sayısal bir `revision` ve bir `data` nesnesi gereklidir." },
       { status: 400 }
     );
   }
@@ -79,6 +79,6 @@ export async function PUT(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
-    return failure(error, `Could not write the data file at ${dataFileLocation()}.`);
+    return failure(error, `Veri dosyası yazılamadı: ${dataFileLocation()}`);
   }
 }

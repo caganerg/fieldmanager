@@ -3,7 +3,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import {
-  Sparkles,
+  MessageSquareText,
+  LayoutGrid,
   Droplets,
   FlaskConical,
   Bug,
@@ -62,9 +63,9 @@ const TOOL_ITEMS = [
     short: t.weatherTitle,
     desc: t.featureWeatherDesc,
     icon: CloudRain,
-    accent: "text-blue-500 dark:text-blue-400",
-    color: "text-blue-500 bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800/80 hover:border-blue-400",
-    badgeColor: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300",
+    accent: "text-zinc-500 dark:text-zinc-400",
+    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
+    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
     status: t.activeStatus,
   },
   {
@@ -73,9 +74,9 @@ const TOOL_ITEMS = [
     short: t.featureIrrigationShort,
     desc: t.featureIrrigationDesc,
     icon: Droplets,
-    accent: "text-sky-500 dark:text-sky-400",
-    color: "text-sky-500 bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800/80 hover:border-sky-400",
-    badgeColor: "bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300",
+    accent: "text-zinc-500 dark:text-zinc-400",
+    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
+    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
     status: t.activeStatus,
   },
   {
@@ -84,7 +85,7 @@ const TOOL_ITEMS = [
     short: t.featureFertilizerShort,
     desc: t.featureFertilizerDesc,
     icon: FlaskConical,
-    accent: "text-amber-500 dark:text-amber-400",
+    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 hover:border-amber-400",
     badgeColor: "bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300",
     status: t.inDevelopment,
@@ -95,7 +96,7 @@ const TOOL_ITEMS = [
     short: t.featurePesticideShort,
     desc: t.featurePesticideDesc,
     icon: Bug,
-    accent: "text-rose-500 dark:text-rose-400",
+    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-rose-500 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 hover:border-rose-400",
     badgeColor: "bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300",
     status: t.activeStatus,
@@ -106,9 +107,9 @@ const TOOL_ITEMS = [
     short: t.featureSoilAnalysisShort,
     desc: t.featureSoilAnalysisDesc,
     icon: Activity,
-    accent: "text-emerald-500 dark:text-emerald-400",
-    color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/80 hover:border-emerald-400",
-    badgeColor: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300",
+    accent: "text-zinc-500 dark:text-zinc-400",
+    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
+    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
     status: t.activeStatus,
   },
   {
@@ -116,10 +117,10 @@ const TOOL_ITEMS = [
     title: t.featureAssistant,
     short: t.featureAssistantShort,
     desc: t.featureAssistantDesc,
-    icon: Sparkles,
-    accent: "text-violet-500 dark:text-violet-400",
-    color: "text-violet-500 bg-violet-50 dark:bg-violet-950/50 border-violet-200 dark:border-violet-800/80 hover:border-violet-400",
-    badgeColor: "bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300",
+    icon: MessageSquareText,
+    accent: "text-zinc-500 dark:text-zinc-400",
+    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
+    badgeColor: "bg-zinc-100 text-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-300",
     status: t.activeStatus,
   },
   {
@@ -128,8 +129,8 @@ const TOOL_ITEMS = [
     short: t.featureYieldShort,
     desc: t.featureYieldDesc,
     icon: TrendingUp,
-    accent: "text-purple-500 dark:text-purple-400",
-    color: "text-purple-500 bg-purple-50 dark:bg-purple-950/50 border-purple-200 dark:border-purple-800/80 hover:border-purple-400",
+    accent: "text-zinc-500 dark:text-zinc-400",
+    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
     badgeColor: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
     status: t.comingSoon,
   },
@@ -372,7 +373,7 @@ export default function ToolsBar({
     draggingId !== null && dropIndex === index ? (
       <span
         aria-hidden
-        className="w-0.5 self-stretch my-0.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
+        className="w-0.5 self-stretch my-0.5 rounded-full bg-brand-500 dark:bg-brand-400"
       />
     ) : null;
 
@@ -397,7 +398,7 @@ export default function ToolsBar({
           onDrop={(event) => handleDropOnPanel(event, dropIndex ?? undefined)}
           className={`flex items-center gap-2 rounded-lg transition-all ${
             draggingId
-              ? "border-2 border-dashed border-emerald-400 dark:border-emerald-600 bg-emerald-50/60 dark:bg-emerald-950/30 px-2 py-1"
+              ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50/60 dark:bg-brand-950/30 px-2 py-1"
               : ""
           }`}
         >
@@ -418,7 +419,7 @@ export default function ToolsBar({
                     draggingId === item.id ? "opacity-40" : ""
                   } ${
                     isActive
-                      ? "bg-emerald-50 border-emerald-300 dark:bg-emerald-950/60 dark:border-emerald-700"
+                      ? "bg-brand-50 border-brand-300 dark:bg-brand-950/60 dark:border-brand-700"
                       : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
                   }`}
                 >
@@ -432,12 +433,12 @@ export default function ToolsBar({
                     aria-expanded={isWeather ? isWeatherOpen : undefined}
                     className={`flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-l-lg text-sm font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? "text-emerald-700 dark:text-emerald-300"
+                        ? "text-brand-700 dark:text-brand-300"
                         : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80"
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${item.accent}`} />
-                    <span>{item.short}</span>
+                    <span className="hidden @4xl:inline">{item.short}</span>
                     {isWeather && (
                       <ChevronDown
                         className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isWeatherOpen ? "rotate-180" : ""}`}
@@ -463,7 +464,7 @@ export default function ToolsBar({
           })}
 
           {pinnedItems.length === 0 && draggingId && (
-            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300 px-1 py-0.5">
+            <span className="text-xs font-medium text-brand-700 dark:text-brand-300 px-1 py-0.5">
               {t.dropToPin}
             </span>
           )}
@@ -483,25 +484,25 @@ export default function ToolsBar({
           aria-expanded={isOpen}
           className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium transition-all shadow-xs cursor-pointer ${
             isDraggingPinned
-              ? "border-2 border-dashed border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+              ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300"
               : isOpen
-                ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-300"
+                ? "bg-brand-50 border-brand-300 text-brand-700 dark:bg-brand-950/60 dark:border-brand-700 dark:text-brand-300"
                 : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-zinc-300"
           }`}
           title={t.featuresTitle}
         >
-          <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>{isDraggingPinned ? t.dropToTools : t.featuresBtn}</span>
+          <LayoutGrid className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+          <span className="hidden @4xl:inline">{isDraggingPinned ? t.dropToTools : t.featuresBtn}</span>
           <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
         </button>
 
         {/* Dropdown Panel */}
         {isOpen && (
-          <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
+          <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
               <div>
                 <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <Layers className="w-4 h-4 text-brand-600 dark:text-brand-400" />
                   {t.featuresTitle}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -559,7 +560,7 @@ export default function ToolsBar({
                       onClick={() => pinTool(item.id)}
                       title={t.pinToPanel}
                       aria-label={`${item.title} — ${t.pinToPanel}`}
-                      className="self-center p-1 rounded-md text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/70 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer"
+                      className="self-center p-1 rounded-md text-zinc-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/70 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer"
                     >
                       <Pin className="w-3.5 h-3.5" />
                     </button>
@@ -632,7 +633,7 @@ export default function ToolsBar({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-emerald-600" />
+              <MessageSquareText className="w-5 h-5 text-brand-600" />
               {activeModal ? TOOL_ITEMS.find(f => f.id === activeModal)?.title : t.featureModalTitle}
             </DialogTitle>
             <DialogDescription>
@@ -641,8 +642,8 @@ export default function ToolsBar({
           </DialogHeader>
 
           <div className="py-4 space-y-4">
-            <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50 flex items-start gap-3">
-              <Info className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+            <div className="p-4 rounded-xl bg-brand-50/50 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900/50 flex items-start gap-3">
+              <Info className="w-5 h-5 text-brand-600 mt-0.5 shrink-0" />
               <div className="text-xs text-zinc-600 dark:text-zinc-300 space-y-1">
                 <p className="font-semibold text-zinc-800 dark:text-zinc-100">
                   {t.logModuleReady}
@@ -656,7 +657,7 @@ export default function ToolsBar({
             <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg border text-xs text-zinc-500 space-y-2">
               <div className="flex justify-between">
                 <span>{t.logStatusLabel}</span>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">{t.inDevelopment}</span>
+                <span className="font-semibold text-brand-600 dark:text-brand-400">{t.inDevelopment}</span>
               </div>
               <div className="flex justify-between">
                 <span>{t.logTotalFieldsLabel}</span>
@@ -665,7 +666,7 @@ export default function ToolsBar({
             </div>
 
             <Button
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs"
               onClick={() => setActiveModal(null)}
             >
               {t.closeBtn}

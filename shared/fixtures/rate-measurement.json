@@ -10,7 +10,7 @@
       },
       "expected": {
         "level": "optimal",
-        "label": "Neutral"
+        "label": "Nötr"
       }
     },
     {
@@ -21,7 +21,7 @@
       },
       "expected": {
         "level": "low",
-        "label": "Strongly acidic"
+        "label": "Kuvvetli asit"
       }
     },
     {
@@ -32,7 +32,7 @@
       },
       "expected": {
         "level": "high",
-        "label": "Strongly alkaline"
+        "label": "Kuvvetli alkali"
       }
     },
     {
@@ -43,7 +43,7 @@
       },
       "expected": {
         "level": "low",
-        "label": "Low"
+        "label": "Düşük"
       }
     },
     {
@@ -54,7 +54,7 @@
       },
       "expected": {
         "level": "optimal",
-        "label": "Good"
+        "label": "İyi"
       }
     },
     {
@@ -81,7 +81,7 @@
       },
       "expected": {
         "level": "low",
-        "label": "Low"
+        "label": "Düşük"
       }
     },
     {
@@ -92,7 +92,7 @@
       },
       "expected": {
         "level": "high",
-        "label": "Very high"
+        "label": "Çok yüksek"
       }
     },
     {
@@ -103,7 +103,7 @@
       },
       "expected": {
         "level": "optimal",
-        "label": "Sufficient"
+        "label": "Yeterli"
       }
     },
     {
@@ -114,7 +114,7 @@
       },
       "expected": {
         "level": "optimal",
-        "label": "Non-saline"
+        "label": "Tuzsuz"
       }
     },
     {
@@ -125,7 +125,7 @@
       },
       "expected": {
         "level": "high",
-        "label": "Very highly calcareous"
+        "label": "Çok fazla kireçli"
       }
     },
     {
@@ -136,7 +136,7 @@
       },
       "expected": {
         "level": "optimal",
-        "label": "Sufficient"
+        "label": "Yeterli"
       }
     },
     {
@@ -147,7 +147,7 @@
       },
       "expected": {
         "level": "low",
-        "label": "Low"
+        "label": "Düşük"
       }
     },
     {
@@ -158,7 +158,7 @@
       },
       "expected": {
         "level": "high",
-        "label": "High"
+        "label": "Yüksek"
       }
     },
     {
@@ -169,7 +169,7 @@
       },
       "expected": {
         "level": "low",
-        "label": "Deficient"
+        "label": "Yetersiz"
       }
     }
   ]

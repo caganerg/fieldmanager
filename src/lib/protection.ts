@@ -151,7 +151,7 @@ export function dosePlaceholder(method: ProtectionMethod): string {
 
 export function methodBadgeClass(method: ProtectionMethod): string {
   return method === "biological"
-    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+    ? "bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300"
     : "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300";
 }
 

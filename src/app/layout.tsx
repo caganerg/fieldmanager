@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Field Manager",
-  description: "Field management application",
+  description: "Tarla yönetim uygulaması",
 };
 
 export default function RootLayout({
@@ -31,7 +31,7 @@ export default function RootLayout({
     // The variables go here rather than on <body>: globals.css applies `font-sans`
     // to <html>, and a variable set further down the tree is not defined there.
     <html
-      lang="en"
+      lang="tr"
       className={`${appSans.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >

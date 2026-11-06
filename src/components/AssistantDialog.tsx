@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, RotateCcw, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCcw, Send, MessageSquareText } from "lucide-react";
 
 import { useAssistant } from "@/components/AssistantProvider";
 import {
@@ -62,8 +62,8 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-violet-600 dark:text-violet-400">
-            <Sparkles className="w-5 h-5" />
+          <DialogTitle className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+            <MessageSquareText className="w-5 h-5" />
             {t.assistant.title}
           </DialogTitle>
           <DialogDescription>{t.featureAssistantDesc}</DialogDescription>
@@ -73,7 +73,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
           {/* What the next question will be answered against. */}
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 dark:bg-zinc-950/60 dark:text-zinc-300">
                 {TOPIC_LABELS[context.topic]}
               </span>
               {context.fieldName && (
@@ -113,7 +113,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                 <div
                   className={`max-w-[85%] rounded-xl px-3 py-2 text-xs whitespace-pre-wrap ${
                     message.role === "user"
-                      ? "bg-violet-600 text-white"
+                      ? "bg-zinc-600 text-white"
                       : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700"
                   }`}
                 >
@@ -146,7 +146,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
               <textarea
                 rows={2}
                 maxLength={MAX_QUESTION_CHARS}
-                className="flex-1 resize-none text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 py-2 text-zinc-800 dark:text-zinc-200 outline-none focus:border-violet-400 dark:focus:border-violet-600"
+                className="flex-1 resize-none text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 py-2 text-zinc-800 dark:text-zinc-200 outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
                 placeholder={t.assistant.placeholder}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
@@ -156,7 +156,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                 type="submit"
                 size="sm"
                 disabled={pending || question.trim() === ""}
-                className="bg-violet-600 hover:bg-violet-700 text-white text-xs h-9 px-3 shrink-0"
+                className="bg-zinc-600 hover:bg-zinc-700 text-white text-xs h-9 px-3 shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span className="sr-only">{t.assistant.send}</span>

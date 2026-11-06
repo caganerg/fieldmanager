@@ -288,7 +288,7 @@ export async function ensureReady(): Promise<void> {
       insertAccount({
         id: randomUUID(),
         username: DEFAULT_ADMIN_USERNAME,
-        name: "Administrator",
+        name: "Yönetici",
         email: "",
         phone: "",
         role: "admin",
@@ -333,13 +333,13 @@ export type StoreResult<T> = { ok: true; value: T } | { ok: false; error: string
 
 const ONLY_ADMIN = {
   ok: false as const,
-  error: "This is the only administrator; promote another account first.",
+  error: "Tek yönetici bu hesap; önce başka bir hesabı yönetici yapın.",
   status: 409,
 };
 
 const USERNAME_TAKEN = {
   ok: false as const,
-  error: "That username is already taken.",
+  error: "Bu kullanıcı adı alınmış.",
   status: 409,
 };
 
@@ -352,7 +352,7 @@ export async function createAccount(input: CreateAccountInput): Promise<StoreRes
     .transaction((): StoreResult<PublicAccount> => {
       if (username && usernameTaken(username)) return USERNAME_TAKEN;
       if (accountCount() >= MAX_ACCOUNTS) {
-        return { ok: false, error: "Account limit reached.", status: 409 };
+        return { ok: false, error: "Hesap sınırına ulaşıldı.", status: 409 };
       }
       const account: StoredAccount = {
         id: randomUUID(),
@@ -393,7 +393,7 @@ export async function updateAccount(
   return database()
     .transaction((): StoreResult<PublicAccount> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "No such account.", status: 404 };
+      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
 
       if (input.role && input.role !== account.role && account.role === "admin") {
         // Demoting the last administrator would lock everybody out of account
@@ -427,7 +427,7 @@ export async function updateAccount(
         if (!account.username) {
           return {
             ok: false,
-            error: "Give this person a username before setting a password.",
+            error: "Parola belirlemeden önce bu kişiye kullanıcı adı verin.",
             status: 400,
           };
         }
@@ -448,7 +448,7 @@ export async function deleteAccount(id: string): Promise<StoreResult<true>> {
   return database()
     .transaction((): StoreResult<true> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "No such account.", status: 404 };
+      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
       if (account.role === "admin" && adminCount() <= 1) return ONLY_ADMIN;
       // Its sessions go with it: the foreign key cascades.
       database().query("DELETE FROM accounts WHERE id = ?").run(id);
@@ -468,10 +468,10 @@ export async function changeOwnPassword(
   keepTokenHash: string | null
 ): Promise<StoreResult<PublicAccount>> {
   const before = findAccount(id);
-  if (!before) return { ok: false, error: "No such account.", status: 404 };
+  if (!before) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
   const wrongPassword = {
     ok: false as const,
-    error: "Current password is not correct.",
+    error: "Mevcut parola hatalı.",
     status: 403,
   };
   if (!(await verifyPassword(currentPassword, before.passwordHash))) return wrongPassword;
@@ -480,7 +480,7 @@ export async function changeOwnPassword(
   return database()
     .transaction((): StoreResult<PublicAccount> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "No such account.", status: 404 };
+      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
       // The hash that was verified above may have been replaced while the new
       // one was being computed, and the password given is then not current.
       if (account.passwordHash !== before.passwordHash) return wrongPassword;

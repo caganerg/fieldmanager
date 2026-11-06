@@ -3,6 +3,7 @@
 import useSWR from "swr";
 
 import { type AccountRole, type PublicAccount } from "@/lib/auth";
+import { t } from "@/lib/translations";
 
 /**
  * The one list of people, shared by the team panel and the Users page.
@@ -22,7 +23,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
 
 async function fetcher(url: string): Promise<PublicAccount[]> {
   const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(await readError(response, "Could not load the team."));
+  if (!response.ok) throw new Error(await readError(response, t.couldNotLoadTeam));
   const body = (await response.json()) as { accounts: PublicAccount[] };
   return body.accounts;
 }
@@ -60,7 +61,7 @@ export function useAccounts(enabled = true) {
             }),
       });
       if (!response.ok) {
-        return { ok: false, error: await readError(response, "Could not save.") };
+        return { ok: false, error: await readError(response, t.couldNotSave) };
       }
       const body = (await response.json().catch(() => null)) as
         | { account?: PublicAccount }
@@ -68,7 +69,7 @@ export function useAccounts(enabled = true) {
       await mutate();
       return { ok: true, account: body?.account };
     } catch {
-      return { ok: false, error: "Could not reach the server." };
+      return { ok: false, error: t.couldNotReachServer };
     }
   }
 
