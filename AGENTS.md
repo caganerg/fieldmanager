@@ -16,6 +16,7 @@ bun run build        # production build
 bun run start        # serve the production build
 bun run lint         # eslint
 bun run test         # the fixtures in shared/fixtures
+bun run typecheck    # tsc, on TypeScript 7
 bunx <tool>          # run a one-off CLI (instead of: npx <tool>)
 ```
 
@@ -45,6 +46,19 @@ Anything you write that documents or automates setup — README, Dockerfiles, CI
 workflows — must assume Bun as well. This project deliberately has no install
 script: setup and deployment steps live in `README.md` so they can be read
 before they are run. Do not add one back.
+
+### Two TypeScripts, on purpose
+
+`bun run typecheck` runs TypeScript 7 from the `typescript-7` alias. The
+`typescript` package stays on 6.0.x because two tools need the JavaScript
+compiler API that TypeScript 7 no longer ships: `next build` looks for
+`typescript/lib/typescript.js` and, not finding it, tries to install the package
+with npm, and `typescript-eslint` refuses to load on 7 at all. Do not move
+`typescript` to 7 until both support it. Keep it inside the `<6.1.0` range
+`typescript-eslint` allows, which is why it is pinned with `~`.
+
+`tsconfig.json` names `types` because TypeScript 6 stopped including every
+`@types` package by default; without it `bun:test` does not resolve.
 
 ## Project shape
 

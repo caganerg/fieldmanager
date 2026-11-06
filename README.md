@@ -53,6 +53,7 @@ bun run build   # production build
 bun run start   # serve the production build
 bun run lint    # eslint
 bun run test    # the fixtures in shared/fixtures
+bun run typecheck   # tsc, on TypeScript 7 (see AGENTS.md)
 ```
 
 ## 💾 Where Your Data Lives

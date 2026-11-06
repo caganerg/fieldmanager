@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "bun test"
+    "test": "bun test",
+    "typecheck": "bun node_modules/typescript-7/bin/tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.122.0",
@@ -42,7 +43,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.11",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "~6.0.3",
+    "typescript-7": "npm:typescript@7.0.2"
   },
   "overrides": {
     "postcss": "^8.5.23",
