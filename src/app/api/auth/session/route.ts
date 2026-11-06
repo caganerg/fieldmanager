@@ -21,9 +21,8 @@ const NO_STORE = { "Cache-Control": "no-store" } as const;
  */
 export async function GET(request: NextRequest) {
   try {
-    // Makes sure a fresh installation has an administrator, and that a
-    // workspace upgraded from the old team list has its people, before anybody
-    // tries to sign in; the very first page load creates the account file.
+    // Makes sure a fresh installation has an administrator before anybody tries
+    // to sign in; the very first page load creates the account database.
     await ensureReady();
     const account = await accountFromRequest(request);
     return NextResponse.json(

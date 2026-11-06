@@ -1,12 +1,10 @@
 {
-  "function": "sanitizeDocument",
+  "function": "sanitizeData",
   "$comment": "The ceilings. They are not expectations — they are what keeps a malformed or hostile payload from filling the disk — and the one that is cheap to write out is the activity log's, which is also the one a user would notice.",
   "cases": [
     {
       "name": "the activity log keeps the first fifty entries",
       "input": {
-        "revision": 0,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "activities": [
           {
             "id": "act-0",
@@ -389,9 +387,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 0,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "fields": [],
         "groups": [],
         "soilAnalyses": [],

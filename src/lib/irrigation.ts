@@ -35,18 +35,6 @@ export interface IrrigationLog {
 const MAX_AREA_SQM = 1e9;
 const MAX_WATER_M3 = 1e9;
 
-// Before methods became keys they were stored as the English labels the old
-// form put in the option values. Map those back instead of dropping them.
-const METHOD_ALIASES: Record<string, IrrigationMethod> = {
-  drip: "drip",
-  "drip irrigation": "drip",
-  sprinkler: "sprinkler",
-  furrow: "furrow",
-  "flood / furrow": "furrow",
-  pivot: "pivot",
-  "center pivot": "pivot",
-};
-
 function readString(value: unknown, max: number): string {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
@@ -59,22 +47,16 @@ function isoDay(value: unknown): string {
   return Number.isNaN(Date.parse(day)) ? "" : day;
 }
 
-/**
- * Reads a measured quantity. `parseFloat` rather than `Number` on purpose:
- * records written before this module stored numbers kept the volume as text
- * with its unit ("20 m³"), and those should survive the upgrade.
- */
+/** A measured quantity; anything else reads as not recorded. */
 function quantity(value: unknown, max: number): number {
-  const parsed = typeof value === "number" ? value : parseFloat(String(value ?? ""));
-  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-  return Math.min(parsed, max);
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(value, max);
 }
 
 function normalizeMethod(value: unknown): IrrigationMethod {
-  if (typeof value !== "string") return "other";
-  const key = value.trim().toLowerCase();
-  if ((IRRIGATION_METHODS as readonly string[]).includes(key)) return key as IrrigationMethod;
-  return METHOD_ALIASES[key] ?? "other";
+  return (IRRIGATION_METHODS as readonly unknown[]).includes(value)
+    ? (value as IrrigationMethod)
+    : "other";
 }
 
 export function sanitizeIrrigationLogs(value: unknown): IrrigationLog[] {
@@ -90,8 +72,7 @@ export function sanitizeIrrigationLogs(value: unknown): IrrigationLog[] {
       fieldName: readString(source.fieldName, 128),
       date: isoDay(source.date),
       areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
-      // `amount` is what the pre-numeric records called the volume.
-      waterM3: quantity(source.waterM3 ?? source.amount, MAX_WATER_M3),
+      waterM3: quantity(source.waterM3, MAX_WATER_M3),
       method: normalizeMethod(source.method),
       nextDate: isoDay(source.nextDate),
     });

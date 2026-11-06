@@ -88,11 +88,9 @@ function normalizeMethod(value: unknown): ProtectionMethod {
 }
 
 /**
- * An unreadable status falls back to applied, for two reasons that point the
- * same way. Records written before the module told the two apart were all
- * treatments already carried out, so that is the right thing to call them now.
- * And of the two mistakes, reading a real application as merely planned is the
- * dangerous one: it invites a second spray of something already sprayed.
+ * An unreadable status falls back to applied. Of the two mistakes, reading a
+ * real application as merely planned is the dangerous one: it invites a second
+ * spray of something already sprayed.
  */
 function normalizeStatus(value: unknown): ProtectionStatus {
   return value === "planned" ? "planned" : "applied";

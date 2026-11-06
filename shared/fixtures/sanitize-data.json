@@ -1,13 +1,10 @@
 {
-  "function": "sanitizeDocument",
-  "$comment": "The stored document, as `sanitizeData` and `sanitizeDocument` reduce whatever arrived to it. `~now` and `~nowMs` stand for a value that falls back to the current time: the runner checks that what came back is a timestamp within a minute of now rather than a fixed one.",
+  "function": "sanitizeData",
+  "$comment": "The data a save stores, as `sanitizeData` reduces whatever arrived to it. `~nowMs` stands for a value that falls back to the current time: the runner checks that what came back is a time within a minute of now rather than a fixed one.",
   "cases": [
     {
       "name": "a farm's records survive the round trip",
       "input": {
-        "version": 99,
-        "revision": "7",
-        "updatedAt": "2026-06-09T21:53:06.204Z",
         "fields": [
           {
             "id": "fld-1",
@@ -153,9 +150,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 7,
-        "updatedAt": "2026-06-09T21:53:06.204Z",
         "fields": [
           {
             "id": "fld-1",
@@ -298,12 +292,9 @@
       }
     },
     {
-      "name": "anything that is not an object is an empty document",
+      "name": "anything that is not an object is empty",
       "input": "fieldmanager.json is a farm, not a string",
       "expected": {
-        "version": 1,
-        "revision": 0,
-        "updatedAt": "~now",
         "fields": [],
         "groups": [],
         "soilAnalyses": [],
@@ -314,12 +305,9 @@
       }
     },
     {
-      "name": "a document with nothing in it keeps its shape",
+      "name": "nothing in it keeps its shape",
       "input": {},
       "expected": {
-        "version": 1,
-        "revision": 0,
-        "updatedAt": "~now",
         "fields": [],
         "groups": [],
         "soilAnalyses": [],
@@ -332,8 +320,6 @@
     {
       "name": "a hostile payload keeps only what can be read",
       "input": {
-        "revision": -4,
-        "updatedAt": "yesterday",
         "fields": [
           {
             "id": "",
@@ -447,9 +433,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 0,
-        "updatedAt": "~now",
         "fields": [
           {
             "id": "fld-ok",
@@ -563,93 +546,8 @@
       }
     },
     {
-      "name": "records from before the numeric upgrade still read",
-      "input": {
-        "revision": 3,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
-        "irrigationLogs": [
-          {
-            "id": "irr-old-1",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "date": "2025-07-02",
-            "amount": "20 m³",
-            "method": "Drip Irrigation"
-          },
-          {
-            "id": "irr-old-2",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "date": "2025-07-09",
-            "amount": "18,5 m³",
-            "method": "Flood / Furrow"
-          }
-        ],
-        "protectionLogs": [
-          {
-            "id": "prot-old",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "date": "2025-08-01",
-            "method": "chemical",
-            "agent": "Kükürt",
-            "target": "Külleme",
-            "dose": "",
-            "notes": ""
-          }
-        ]
-      },
-      "expected": {
-        "version": 1,
-        "revision": 3,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
-        "fields": [],
-        "groups": [],
-        "soilAnalyses": [],
-        "irrigationLogs": [
-          {
-            "id": "irr-old-1",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "date": "2025-07-02",
-            "areaSqm": 0,
-            "waterM3": 20,
-            "method": "drip",
-            "nextDate": ""
-          },
-          {
-            "id": "irr-old-2",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "date": "2025-07-09",
-            "areaSqm": 0,
-            "waterM3": 18,
-            "method": "furrow",
-            "nextDate": ""
-          }
-        ],
-        "fertilizerLogs": [],
-        "protectionLogs": [
-          {
-            "id": "prot-old",
-            "fieldId": "fld-1",
-            "fieldName": "145 Ada 2 Parsel",
-            "status": "applied",
-            "date": "2025-08-01",
-            "method": "chemical",
-            "agent": "Kükürt",
-            "target": "Külleme",
-            "dose": "",
-            "notes": ""
-          }
-        ],
-        "activities": []
-      }
-    },
-    {
       "name": "what cannot be dated falls back to now",
       "input": {
-        "revision": 1,
         "activities": [
           {
             "id": "act-undated",
@@ -660,9 +558,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 1,
-        "updatedAt": "~now",
         "fields": [],
         "groups": [],
         "soilAnalyses": [],
@@ -683,8 +578,6 @@
     {
       "name": "text is cut to the limit it is given",
       "input": {
-        "revision": 0,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "fields": [
           {
             "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -715,9 +608,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 0,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "fields": [
           {
             "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -763,8 +653,6 @@
     {
       "name": "a coordinate keeps every digit it was sent with",
       "input": {
-        "revision": 12,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "fields": [
           {
             "id": "fld-precise",
@@ -791,9 +679,6 @@
         ]
       },
       "expected": {
-        "version": 1,
-        "revision": 12,
-        "updatedAt": "2026-01-04T08:00:00.000Z",
         "fields": [
           {
             "id": "fld-precise",
@@ -821,6 +706,43 @@
         "groups": [],
         "soilAnalyses": [],
         "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "protectionLogs": [],
+        "activities": []
+      }
+    },
+    {
+      "name": "a quantity is a number and a method is a key",
+      "input": {
+        "irrigationLogs": [
+          {
+            "id": "irr-1",
+            "fieldId": "fld-1",
+            "fieldName": "Kuzey",
+            "date": "2026-05-01",
+            "areaSqm": "1200",
+            "waterM3": "20 m³",
+            "method": "Drip Irrigation",
+            "nextDate": ""
+          }
+        ]
+      },
+      "expected": {
+        "fields": [],
+        "groups": [],
+        "soilAnalyses": [],
+        "irrigationLogs": [
+          {
+            "id": "irr-1",
+            "fieldId": "fld-1",
+            "fieldName": "Kuzey",
+            "date": "2026-05-01",
+            "areaSqm": 0,
+            "waterM3": 0,
+            "method": "other",
+            "nextDate": ""
+          }
+        ],
         "fertilizerLogs": [],
         "protectionLogs": [],
         "activities": []

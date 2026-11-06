@@ -102,9 +102,6 @@ function Dashboard() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
-    // The weather key now lives only in the server environment. Drop any copy
-    // left in this browser by an earlier version.
-    localStorage.removeItem('fieldmanager-weather-api-key');
   }, []);
 
   // The activity log names the account that did the thing; there is no longer

@@ -91,15 +91,6 @@ export function emptyData(): FieldData {
   };
 }
 
-export function emptyDocument(): StoredDocument {
-  return {
-    version: DATA_VERSION,
-    revision: 0,
-    updatedAt: new Date().toISOString(),
-    ...emptyData(),
-  };
-}
-
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -237,18 +228,6 @@ export function sanitizeData(value: unknown): FieldData {
     fertilizerLogs: sanitizeFertilizerLogs(source.fertilizerLogs),
     protectionLogs: sanitizeProtectionLogs(source.protectionLogs).slice(0, LIMITS.protectionLogs),
     activities: sanitizeActivities(source.activities),
-  };
-}
-
-export function sanitizeDocument(value: unknown): StoredDocument {
-  const source = asRecord(value);
-  if (!source) return emptyDocument();
-  const revision = Number(source.revision);
-  return {
-    version: DATA_VERSION,
-    revision: Number.isFinite(revision) && revision >= 0 ? Math.floor(revision) : 0,
-    updatedAt: optionalDate(source.updatedAt) ?? new Date().toISOString(),
-    ...sanitizeData(source),
   };
 }
 
