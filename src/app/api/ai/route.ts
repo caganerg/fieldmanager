@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import {
-  isAiProvider,
   isAssistantTopic,
   isSendable,
   sanitizeMessages,
   MAX_QUESTION_CHARS,
-  type AiProvider,
 } from "@/lib/ai";
 import { buildSystemPrompt } from "@/lib/server/ai-context";
-import { AiProviderError, askProvider } from "@/lib/server/ai-providers";
+import { AiProviderError, askProvider, readProviderConfig } from "@/lib/server/ai-providers";
 import {
   clientKey,
   createRateLimiter,
@@ -43,27 +41,6 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 128 * 1024;
 const limiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 
-interface ProviderConfig {
-  provider: AiProvider;
-  apiKey: string;
-  model: string;
-}
-
-/**
- * Which vendor this installation talks to, if any.
- *
- * The model is configuration rather than a constant in the source because model
- * names are the fastest-moving part of all three APIs; a default compiled in
- * here would be wrong within months and would be wrong silently.
- */
-function readProviderConfig(): ProviderConfig | null {
-  const provider = (process.env.FIELDMANAGER_AI_PROVIDER || "").trim().toLowerCase();
-  const apiKey = (process.env.FIELDMANAGER_AI_API_KEY || "").trim();
-  const model = (process.env.FIELDMANAGER_AI_MODEL || "").trim();
-  if (!isAiProvider(provider) || apiKey === "" || model === "") return null;
-  return { provider, apiKey, model };
-}
-
 export async function POST(request: NextRequest) {
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
@@ -93,7 +70,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "The assistant is not configured on this server. Set FIELDMANAGER_AI_PROVIDER, FIELDMANAGER_AI_API_KEY and FIELDMANAGER_AI_MODEL in .env.local.",
+          "The assistant is not configured on this server. Set FIELDMANAGER_AI_PROVIDER and FIELDMANAGER_AI_MODEL in .env.local, and FIELDMANAGER_AI_API_KEY for a hosted provider.",
         unconfigured: true,
       },
       { status: 503 }
@@ -110,6 +87,7 @@ export async function POST(request: NextRequest) {
     const reply = await askProvider(config.provider, {
       apiKey: config.apiKey,
       model: config.model,
+      baseUrl: config.baseUrl,
       system,
       messages,
     });

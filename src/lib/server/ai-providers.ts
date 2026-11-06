@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 
-import type { AiMessage, AiProvider } from "@/lib/ai";
+import { isAiProvider, type AiMessage, type AiProvider } from "@/lib/ai";
 
 /**
  * One function per vendor, all with the same signature.
@@ -10,16 +10,46 @@ import type { AiMessage, AiProvider } from "@/lib/ai";
  * what the assistant role is called, and where the text sits in the response.
  * Nothing above this file needs to know which one answered.
  *
- * Claude goes through the official SDK; OpenAI and Gemini go over plain HTTP.
- * That asymmetry is deliberate rather than an oversight — writing the Anthropic
- * call by hand when a maintained SDK exists means reimplementing its retries
- * and typed errors, while installing two more SDKs to send one POST each would
- * cost more than it returns. Their REST shapes are stable and small.
+ * Claude goes through the official SDK; the others go over plain HTTP. That
+ * asymmetry is deliberate — writing the Anthropic call by hand when a maintained
+ * SDK exists means reimplementing its retries and typed errors, while installing
+ * more SDKs to send one POST each would cost more than it returns. Their REST
+ * shapes are stable and small.
  */
+
+const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
+
+export interface ProviderConfig {
+  provider: AiProvider;
+  apiKey: string;
+  model: string;
+  /** Only Ollama has an address of its own; the hosted vendors are fixed. */
+  baseUrl: string;
+}
+
+/**
+ * Which vendor this installation talks to, if any.
+ *
+ * The model is configuration rather than a constant in the source because model
+ * names are the fastest-moving part of all these APIs; a default compiled in
+ * here would be wrong within months and would be wrong silently.
+ */
+export function readProviderConfig(): ProviderConfig | null {
+  const provider = (process.env.FIELDMANAGER_AI_PROVIDER || "").trim().toLowerCase();
+  const apiKey = (process.env.FIELDMANAGER_AI_API_KEY || "").trim();
+  const model = (process.env.FIELDMANAGER_AI_MODEL || "").trim();
+  if (!isAiProvider(provider) || model === "") return null;
+  // A local Ollama has no key to give.
+  if (provider !== "ollama" && apiKey === "") return null;
+
+  const baseUrl = (process.env.FIELDMANAGER_AI_BASE_URL || "").trim().replace(/\/+$/, "");
+  return { provider, apiKey, model, baseUrl: baseUrl || DEFAULT_OLLAMA_URL };
+}
 
 export interface AiCall {
   apiKey: string;
   model: string;
+  baseUrl: string;
   system: string;
   messages: AiMessage[];
 }
@@ -44,6 +74,17 @@ const MAX_ANSWER_TOKENS = 2048;
 // Long enough for a thinking model on a real question, short enough that a
 // wedged vendor does not hold a route handler open indefinitely.
 const TIMEOUT_MS = 60_000;
+
+// A local model may be running on a CPU, where reading the prompt alone takes a
+// minute and the first question also loads it into memory.
+const OLLAMA_TIMEOUT_MS = 5 * 60_000;
+
+// Ollama's default window is far smaller than the model's, and past it the prompt
+// is cut without an error: the model answers from what is left, and the farm's
+// records are what is lost. The largest system prompt `ai-context` builds is about
+// 2 700 tokens, so this leaves room for the conversation and the answer. It is a
+// constant because a larger window costs memory on a machine doing other work.
+const OLLAMA_CONTEXT_TOKENS = 8192;
 
 function emptyAnswer(): never {
   throw new AiProviderError("The provider returned an empty answer.", 502);
@@ -94,19 +135,25 @@ async function callAnthropic({ apiKey, model, system, messages }: AiCall): Promi
 }
 
 /**
- * Shared plumbing for the two HTTP vendors: the timeout, and turning a non-2xx
+ * Shared plumbing for the HTTP vendors: the timeout, and turning a non-2xx
  * into the same error the SDK path produces. The response body is logged rather
  * than returned — it can quote the request, and the request holds the farm's
  * records.
  */
-async function postJson(url: string, headers: Record<string, string>, body: unknown, label: string) {
+async function postJson(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  label: string,
+  timeoutMs = TIMEOUT_MS
+) {
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new AiProviderError("Could not reach the provider.", 502);
@@ -184,10 +231,39 @@ async function callGemini({ apiKey, model, system, messages }: AiCall): Promise<
   return text === "" ? emptyAnswer() : text;
 }
 
+async function callOllama({ baseUrl, model, system, messages }: AiCall): Promise<string> {
+  const payload = {
+    model,
+    stream: false,
+    // The one place `thinking` is set. Left on, a thinking model on a CPU spends
+    // minutes before its first word of a chat-bubble answer. Only a model that
+    // can think has been tried with this, so if another one refuses it, that is
+    // the first place to look.
+    think: false,
+    options: { num_ctx: OLLAMA_CONTEXT_TOKENS, num_predict: MAX_ANSWER_TOKENS },
+    messages: [
+      { role: "system", content: system },
+      ...messages.map((message) => ({ role: message.role, content: message.content })),
+    ],
+  };
+
+  const data = (await postJson(
+    `${baseUrl}/api/chat`,
+    {},
+    payload,
+    "Ollama",
+    OLLAMA_TIMEOUT_MS
+  )) as { message?: { content?: unknown } };
+
+  const text = data.message?.content;
+  return typeof text === "string" && text.trim() !== "" ? text.trim() : emptyAnswer();
+}
+
 const ADAPTERS: Record<AiProvider, (call: AiCall) => Promise<string>> = {
   anthropic: callAnthropic,
   openai: callOpenAi,
   gemini: callGemini,
+  ollama: callOllama,
 };
 
 export function askProvider(provider: AiProvider, call: AiCall): Promise<string> {

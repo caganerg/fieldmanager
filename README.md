@@ -32,11 +32,19 @@ $EDITOR .env.local
 
 The assistant — the "Ask AI" tool and the buttons in the fertilization, soil and
 crop protection modules — is configured in the same file and is optional. Set
-`FIELDMANAGER_AI_PROVIDER` (`anthropic`, `openai` or `gemini`),
+`FIELDMANAGER_AI_PROVIDER` (`anthropic`, `openai`, `gemini` or `ollama`),
 `FIELDMANAGER_AI_API_KEY` and `FIELDMANAGER_AI_MODEL` to switch it on; leave
 them unset and the app says the assistant is not set up on this server. Like the
-weather key, all three are read on the server and there is no in-app field for
+weather key, all of them are read on the server and there is no in-app field for
 them.
+
+To use a model on an [Ollama](https://ollama.com) server, set the provider to
+`ollama` and the model to a name from `ollama list`. It needs no key, and the
+farm's records stay on your own machines. `FIELDMANAGER_AI_BASE_URL` is the
+server's address, `http://127.0.0.1:11434` by default. On a machine without a GPU
+expect an answer to take from a few seconds to a couple of minutes, depending on
+the model and how much it is told about the farm; the first question after the
+model has been idle also has to load it.
 
 Start the development server:
 

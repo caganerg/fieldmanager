@@ -5,11 +5,12 @@
  * This module is deliberately isomorphic in the same way `field-data.ts`,
  * `soil.ts` and `auth.ts` are: no `node:fs`, no vendor SDK, no key. The browser
  * builds a request against it, the route validates against it, and whichever
- * adapter ends up calling OpenAI, Gemini or Claude reads the same definition.
+ * adapter ends up calling OpenAI, Gemini, Claude or a local Ollama reads the same
+ * definition.
  *
- * Nothing here is vendor-specific on purpose. The three APIs disagree about
+ * Nothing here is vendor-specific on purpose. The hosted APIs disagree about
  * almost everything at the edges, and the parts they agree on are what this
- * file holds:
+ * file holds. Ollama takes the OpenAI shape, so it needs nothing of its own:
  *
  *   - A system prompt that travels *beside* the turns, not inside them.
  *     Anthropic takes `system` as its own parameter and Gemini takes
@@ -25,7 +26,7 @@
  * `AssistantAsk` below for why.
  */
 
-export const AI_PROVIDERS = ["anthropic", "openai", "gemini"] as const;
+export const AI_PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export type AiRole = "user" | "assistant";

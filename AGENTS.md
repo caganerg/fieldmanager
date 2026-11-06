@@ -267,9 +267,9 @@ counts as low. The caps at the top of the file are a token budget, not a
 formality: every line is billed on every turn of the conversation.
 
 `src/lib/server/ai-providers.ts` holds one adapter per vendor behind one
-signature. Claude goes through the official `@anthropic-ai/sdk`; OpenAI and
-Gemini go over plain HTTP. That asymmetry is deliberate — hand-rolling the
-Anthropic call would mean reimplementing its retries and typed errors, while two
+signature. Claude goes through the official `@anthropic-ai/sdk`; OpenAI, Gemini
+and Ollama go over plain HTTP. That asymmetry is deliberate — hand-rolling the
+Anthropic call would mean reimplementing its retries and typed errors, while
 more SDKs to send one POST each would cost more than they return. Provider
 errors become an `AiProviderError` carrying a status; the vendor's own response
 body is logged rather than returned, because it can quote the request, and the
@@ -278,9 +278,20 @@ is operator configuration, so the code cannot know which family it is talking
 to, and the parameter is rejected by some models and required in an older shape
 by others.
 
+Ollama is the exception on purpose, and its adapter sets two things the others
+leave alone. `think: false`, because measured on a CPU a thinking model had not
+answered after several minutes and answered in five seconds without it. And
+`num_ctx`, because Ollama's default window is far smaller than the model's and
+past it the prompt is cut with no error: the model answers from the fragment,
+and the farm's records are what goes. Do not remove either to tidy the adapters
+into one shape. It also has no key, which is why `readProviderConfig` does not
+ask for one, and its address, `FIELDMANAGER_AI_BASE_URL`, comes from the server
+environment like everything else here.
+
 Two rules to keep:
 
-- The key, the provider and the model come from the server environment only.
+- The key, the provider, the model and the address come from the server
+  environment only.
   There is no settings field for them and the route must not accept them from
   the request — the same rule the weather route follows, and for the same
   reason: that path puts a secret in `localStorage` and lets a client bill
