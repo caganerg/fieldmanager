@@ -1,0 +1,106 @@
+{
+  "function": "missingSlices",
+  "$comment": "A save replaces every slice, so a slice that did not arrive as a list would be stored as an empty one: the request would erase it. `missingSlices` names the ones a save cannot do without, in the order the document keeps them, and the store refuses the save when there are any. An empty list is a list — a farm with no fields yet is whole.",
+  "cases": [
+    {
+      "name": "a whole document is missing nothing",
+      "input": {
+        "fields": [
+          {
+            "id": "fld-1",
+            "name": "145 Ada 2 Parsel",
+            "coordinates": [
+              [38.72, 35.48],
+              [38.721, 35.48],
+              [38.721, 35.482]
+            ]
+          }
+        ],
+        "groups": [{ "id": "grp-1", "name": "Kuzey" }],
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "protectionLogs": [],
+        "activities": []
+      },
+      "expected": []
+    },
+    {
+      "name": "an empty farm is whole",
+      "input": {
+        "fields": [],
+        "groups": [],
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "protectionLogs": [],
+        "activities": []
+      },
+      "expected": []
+    },
+    {
+      "name": "no data at all is missing everything",
+      "input": null,
+      "expected": [
+        "fields",
+        "groups",
+        "soilAnalyses",
+        "irrigationLogs",
+        "fertilizerLogs",
+        "protectionLogs",
+        "activities"
+      ]
+    },
+    {
+      "name": "a list is not a document",
+      "input": [],
+      "expected": [
+        "fields",
+        "groups",
+        "soilAnalyses",
+        "irrigationLogs",
+        "fertilizerLogs",
+        "protectionLogs",
+        "activities"
+      ]
+    },
+    {
+      "name": "an object with nothing in it is missing everything",
+      "input": {},
+      "expected": [
+        "fields",
+        "groups",
+        "soilAnalyses",
+        "irrigationLogs",
+        "fertilizerLogs",
+        "protectionLogs",
+        "activities"
+      ]
+    },
+    {
+      "name": "one slice left out is the one named",
+      "input": {
+        "groups": [{ "id": "grp-1", "name": "Kuzey" }],
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "protectionLogs": [],
+        "activities": []
+      },
+      "expected": ["fields"]
+    },
+    {
+      "name": "a slice that is not a list counts as missing",
+      "input": {
+        "fields": null,
+        "groups": {},
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": "",
+        "protectionLogs": [],
+        "activities": 0
+      },
+      "expected": ["fields", "groups", "fertilizerLogs", "activities"]
+    }
+  ]
+}

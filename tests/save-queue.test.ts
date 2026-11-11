@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, expect, test } from "bun:test";
 
+import { emptyData } from "@/lib/field-data";
 import { readDocument, saveData } from "@/lib/server/data-store";
 import { createSaveQueue, type SaveOutcome } from "@/lib/save-queue";
 
@@ -141,7 +142,10 @@ test("a slow connection no longer conflicts with itself, against the real store"
   const queue = createSaveQueue<string[]>({ delayMs: SOON });
   queue.connect(async (ids) => {
     await settle(20); // the request is slower than the person is typing
-    const result = await saveData({ groups: ids.map((id) => ({ id, name: "" })) }, revision);
+    const result = await saveData(
+      { ...emptyData(), groups: ids.map((id) => ({ id, name: "" })) },
+      revision
+    );
     statuses.push(result.ok);
     revision = result.document.revision;
     return result.ok ? "saved" : "adopted";

@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 
 import { sanitizeMessages } from "@/lib/ai";
 import { normalizeUsername, validatePassword, validateUsername } from "@/lib/auth";
-import { sanitizeData } from "@/lib/field-data";
+import { missingSlices, sanitizeData } from "@/lib/field-data";
 import { getPolygonArea } from "@/lib/geo";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
@@ -34,6 +34,8 @@ function apply(fn: string, input: unknown): unknown {
   switch (fn) {
     case "sanitizeData":
       return sanitizeData(input);
+    case "missingSlices":
+      return missingSlices(input);
     case "sanitizeMessages":
       return sanitizeMessages(input);
     case "normalizeUsername":

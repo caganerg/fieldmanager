@@ -2,6 +2,7 @@ import path from "node:path";
 
 import {
   DATA_VERSION,
+  missingSlices,
   sanitizeData,
   type FieldData,
   type StoredDocument,
@@ -218,11 +219,29 @@ export interface SaveResult {
 }
 
 /**
+ * Thrown for a save that left a slice out. Its message reaches the screen, so
+ * it is in the interface's language and says that nothing was lost.
+ */
+export class IncompleteDataError extends Error {
+  constructor(readonly missing: readonly string[]) {
+    super(`Kayıt eksik geldi (${missing.join(", ")}); hiçbir şey değiştirilmedi.`);
+    this.name = "IncompleteDataError";
+  }
+}
+
+/**
  * Replaces the stored data. `baseRevision` is the revision the caller read
  * before editing; if the database has moved on since, nothing is written and the
  * current document comes back so the caller can reconcile.
+ *
+ * The data has to be the whole document. Every slice is replaced, so one that is
+ * missing would be replaced with nothing; that is refused here, before anything
+ * is deleted, rather than left to each caller to remember.
  */
 export async function saveData(data: unknown, baseRevision: number): Promise<SaveResult> {
+  const missing = missingSlices(data);
+  if (missing.length > 0) throw new IncompleteDataError(missing);
+
   const sanitized = sanitizeData(data);
   const db = database();
   // IMMEDIATE takes the write lock before the revision is read, so the check

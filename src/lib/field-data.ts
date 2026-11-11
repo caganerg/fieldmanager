@@ -217,6 +217,21 @@ export function sanitizeActivities(value: unknown): ActivityItem[] {
   return result;
 }
 
+/**
+ * The slices a save could not be made from: absent, or not a list.
+ *
+ * `sanitizeData` reads anything it cannot use as empty, which is right for a
+ * record and wrong for a whole slice. A save replaces every slice, so a document
+ * that arrived without its fields would be stored as a farm with none. This is
+ * what tells "the farm has no fields" from "the request did not say".
+ */
+export function missingSlices(value: unknown): (keyof FieldData)[] {
+  const source = asRecord(value);
+  return (Object.keys(emptyData()) as (keyof FieldData)[]).filter(
+    (key) => !Array.isArray(source?.[key])
+  );
+}
+
 export function sanitizeData(value: unknown): FieldData {
   const source = asRecord(value);
   if (!source) return emptyData();

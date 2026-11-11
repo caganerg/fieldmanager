@@ -5,7 +5,7 @@ import path from "node:path";
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
-import { sanitizeData, type StoredDocument } from "@/lib/field-data";
+import { emptyData, sanitizeData, type StoredDocument } from "@/lib/field-data";
 import {
   accountForToken,
   authenticate,
@@ -18,7 +18,7 @@ import {
   sessionTokenHash,
   updateAccount,
 } from "@/lib/server/auth-store";
-import { readDocument, saveData } from "@/lib/server/data-store";
+import { IncompleteDataError, readDocument, saveData } from "@/lib/server/data-store";
 
 /**
  * The two stores against real databases, one fresh directory per test. These
@@ -132,16 +132,46 @@ test("a save replaces records rather than adding to them", async () => {
 
 test("a stale revision writes nothing and hands back the current document", async () => {
   await saveData(farm(), 0);
-  const stale = await saveData({ groups: [{ id: "lost", name: "Lost" }] }, 0);
+  const stale = await saveData({ ...emptyData(), groups: [{ id: "lost", name: "Lost" }] }, 0);
   expect(stale.ok).toBe(false);
   expect(stale.document.revision).toBe(1);
   expect(stale.document.groups.map((group) => group.id)).toEqual(["g2", "g1"]);
   expect((await readDocument()).revision).toBe(1);
 });
 
+test("a save with a slice left out is refused, and erases nothing", async () => {
+  await saveData(farm(), 0);
+
+  // A save replaces every slice, so each of these would have emptied what it
+  // left out — the first four, the whole farm.
+  const withoutFields: Record<string, unknown> = farm();
+  delete withoutFields.fields;
+  const incomplete = [undefined, null, [], {}, withoutFields, { ...farm(), groups: null }];
+  for (const data of incomplete) {
+    await expect(saveData(data, 1)).rejects.toBeInstanceOf(IncompleteDataError);
+  }
+  await expect(saveData(withoutFields, 1)).rejects.toThrow("fields");
+
+  const stored = await readDocument();
+  expect(stored.revision).toBe(1);
+  expect(stored.fields.map((field) => field.id)).toEqual(["z", "a"]);
+  expect(stored.groups.map((group) => group.id)).toEqual(["g2", "g1"]);
+  expect(stored.activities).toHaveLength(2);
+});
+
+test("emptying a slice on purpose is still a save", async () => {
+  await saveData(farm(), 0);
+  const { ok, document } = await saveData(emptyData(), 1);
+  expect(ok).toBe(true);
+  expect(document.fields).toEqual([]);
+  expect(document.revision).toBe(2);
+});
+
 test("of concurrent saves from one revision, exactly one wins", async () => {
   const results = await Promise.all(
-    [1, 2, 3, 4].map((n) => saveData({ groups: [{ id: `g${n}`, name: "" }] }, 0))
+    [1, 2, 3, 4].map((n) =>
+      saveData({ ...emptyData(), groups: [{ id: `g${n}`, name: "" }] }, 0)
+    )
   );
   expect(results.filter((result) => result.ok)).toHaveLength(1);
   expect((await readDocument()).revision).toBe(1);
@@ -149,7 +179,10 @@ test("of concurrent saves from one revision, exactly one wins", async () => {
 
 test("a repeated id costs the repeat, not the save", async () => {
   const { ok, document } = await saveData(
-    { groups: [{ id: "same", name: "First" }, { id: "same", name: "Second" }, { id: "b", name: "" }] },
+    {
+      ...emptyData(),
+      groups: [{ id: "same", name: "First" }, { id: "same", name: "Second" }, { id: "b", name: "" }],
+    },
     0
   );
   expect(ok).toBe(true);

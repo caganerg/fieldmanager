@@ -181,6 +181,10 @@ goes through `sanitizeData`.
 
 A save still replaces every slice, because the client still sends the document
 whole; the check and the replacement are one `BEGIN IMMEDIATE` transaction.
+That is also why `saveData` refuses a document with a slice missing or not a
+list, and the route answers it with `400`: `sanitizeData` reads what it cannot
+use as empty, so such a save used to erase the slice it left out. Keep
+`missingSlices` in front of the write.
 Every slice has a `position` column and reads `ORDER BY position`: the arrays are
 ordered, the client draws them in array order, and the activity log is
 newest-first by position with nothing sorting it on the way to the screen. Slices

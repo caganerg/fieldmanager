@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { dataFileLocation, readDocument, saveData } from "@/lib/server/data-store";
+import {
+  dataFileLocation,
+  IncompleteDataError,
+  readDocument,
+  saveData,
+} from "@/lib/server/data-store";
 import {
   clientKey,
   createRateLimiter,
@@ -79,6 +84,11 @@ export async function PUT(request: NextRequest) {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
+    // The request's fault, not the store's: a slice was left out, and writing
+    // it would have erased that slice. Nothing was written.
+    if (error instanceof IncompleteDataError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return failure(error, `Veri dosyası yazılamadı: ${dataFileLocation()}`);
   }
 }
