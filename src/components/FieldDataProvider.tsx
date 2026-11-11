@@ -24,6 +24,7 @@ import {
   type StoredField,
 } from "@/lib/field-data";
 import { createFreshnessCheck } from "@/lib/freshness";
+import { settersFor } from "@/lib/read-only";
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
 import { type SoilAnalysis } from "@/lib/soil";
 import { defaultActivity, type ActivityItem } from "@/lib/team";
@@ -93,7 +94,7 @@ interface FieldDataContextValue {
   error: string | null;
   /** Set when the server had newer data and this session adopted it. */
   reloadedFromServer: boolean;
-  /** False for a read-only account; the save effect stands down. */
+  /** False for a read-only account; the save effect stands down and the setters do nothing. */
   canEdit: boolean;
   dismissReloadNotice: () => void;
   retry: () => void;
@@ -591,6 +592,20 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
 
   const dismissReloadNotice = useCallback(() => setReloadedFromServer(false), []);
 
+  // What the rest of the app edits through. A read-only account gets setters
+  // that do nothing: its edits are never sent, so letting them change the screen
+  // would show a document that exists nowhere. The load, the adoption and undo
+  // above use the real ones.
+  const edit = settersFor(canEdit, {
+    setFields,
+    setGroups,
+    setSoilAnalyses,
+    setIrrigationLogs,
+    setFertilizerLogs,
+    setProtectionLogs,
+    setActivities,
+  });
+
   return (
     <FieldDataContext.Provider
       value={{
@@ -606,19 +621,19 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         undo,
         redo,
         fields,
-        setFields,
+        setFields: edit.setFields,
         groups,
-        setGroups,
+        setGroups: edit.setGroups,
         soilAnalyses,
-        setSoilAnalyses,
+        setSoilAnalyses: edit.setSoilAnalyses,
         irrigationLogs,
-        setIrrigationLogs,
+        setIrrigationLogs: edit.setIrrigationLogs,
         fertilizerLogs,
-        setFertilizerLogs,
+        setFertilizerLogs: edit.setFertilizerLogs,
         protectionLogs,
-        setProtectionLogs,
+        setProtectionLogs: edit.setProtectionLogs,
         activities,
-        setActivities,
+        setActivities: edit.setActivities,
       }}
     >
       {children}

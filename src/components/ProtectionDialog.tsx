@@ -62,7 +62,8 @@ function TreatmentList({
   logs: ProtectionLog[];
   empty: string;
   onMarkApplied?: (id: string) => void;
-  onDelete: (id: string) => void;
+  /** Left out for a read-only account, like `onMarkApplied`. */
+  onDelete?: (id: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -117,15 +118,17 @@ function TreatmentList({
                     <Check className="w-3.5 h-3.5" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onDelete(log.id)}
-                  title={t.protection.delete}
-                  aria-label={t.protection.delete}
-                  className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(log.id)}
+                    title={t.protection.delete}
+                    aria-label={t.protection.delete}
+                    className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))
@@ -141,7 +144,7 @@ export default function ProtectionDialog({
   fields,
   selectedFieldId,
 }: ProtectionDialogProps) {
-  const { protectionLogs, setProtectionLogs } = useFieldData();
+  const { protectionLogs, setProtectionLogs, canEdit } = useFieldData();
   const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState<ProtectionDraft>(() => createDraft(""));
@@ -462,11 +465,16 @@ export default function ProtectionDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields}
+              disabled={!hasFields || !canEdit}
               className="w-full bg-rose-600 hover:bg-rose-700 text-white text-xs h-8"
             >
               {t.protection.save}
             </Button>
+            {!canEdit && (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                {t.readOnlyNotice}
+              </p>
+            )}
             {(error || !hasFields) && (
               <p className="text-[11px] text-rose-600 dark:text-rose-400 text-center">
                 {hasFields ? error : t.protection.needsField}
@@ -481,14 +489,14 @@ export default function ProtectionDialog({
             title={t.protection.plannedTitle}
             logs={planned}
             empty={t.protection.emptyPlanned}
-            onMarkApplied={markApplied}
-            onDelete={removeLog}
+            onMarkApplied={canEdit ? markApplied : undefined}
+            onDelete={canEdit ? removeLog : undefined}
           />
           <TreatmentList
             title={t.protection.appliedTitle}
             logs={applied}
             empty={t.protection.emptyApplied}
-            onDelete={removeLog}
+            onDelete={canEdit ? removeLog : undefined}
           />
         </div>
       </DialogContent>

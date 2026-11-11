@@ -55,7 +55,7 @@ export default function FertilizerDialog({
 }: FertilizerDialogProps) {
   // Both the records and the analyses they are read against are field data, so
   // they come from the server-backed store rather than from this browser.
-  const { fertilizerLogs, setFertilizerLogs, soilAnalyses } = useFieldData();
+  const { fertilizerLogs, setFertilizerLogs, soilAnalyses, canEdit } = useFieldData();
   const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState({
@@ -269,11 +269,16 @@ export default function FertilizerDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields}
+              disabled={!hasFields || !canEdit}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs h-8"
             >
               {t.fertilizer.save}
             </Button>
+            {!canEdit && (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                {t.readOnlyNotice}
+              </p>
+            )}
             {!hasFields && (
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
                 {t.fertilizer.needsField}
@@ -307,17 +312,19 @@ export default function FertilizerDialog({
                         {log.amount}
                       </span>
                       <span className="text-zinc-400">{formatDay(log.date)}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFertilizerLogs((prev) => prev.filter((l) => l.id !== log.id))
-                        }
-                        title={t.fertilizer.delete}
-                        aria-label={t.fertilizer.delete}
-                        className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFertilizerLogs((prev) => prev.filter((l) => l.id !== log.id))
+                          }
+                          title={t.fertilizer.delete}
+                          aria-label={t.fertilizer.delete}
+                          className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))

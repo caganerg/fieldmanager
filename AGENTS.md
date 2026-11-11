@@ -141,6 +141,17 @@ data to `localStorage` — browser storage is only for things that describe the
 browser (theme, pinned tools, the welcome flag, which member the session acts
 as).
 
+A read-only account cannot change the document on screen either. The server
+refuses its writes and the provider never sends them, so an edit that still
+changed local state showed a field deleted, or a record added, that was stored
+nowhere and gone on the next load. The provider hands the rest of the app
+`settersFor(canEdit, …)` from `src/lib/read-only.ts`: the real setters for an
+account that may edit, and setters that do nothing for one that may not. That is
+the rule. What a viewer is not shown — the delete buttons, the save button, a
+form that is switched off — is the courtesy on top of it, so a control that
+forgets to ask `canEdit` is a dead button rather than a screen that lies. A new
+slice goes out through `settersFor` as well.
+
 The provider also keeps the undo stack, and it is a stack of whole documents
 rather than one per list: deleting a field also writes the activity saying so,
 and a step that put the field back but left the log entry would be describing

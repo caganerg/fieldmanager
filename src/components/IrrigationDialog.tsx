@@ -70,7 +70,7 @@ export default function IrrigationDialog({
 }: IrrigationDialogProps) {
   // The records belong to the fields, so they live in the server-backed store
   // rather than in this browser.
-  const { irrigationLogs: logs, setIrrigationLogs: setLogs } = useFieldData();
+  const { irrigationLogs: logs, setIrrigationLogs: setLogs, canEdit } = useFieldData();
 
   const [draft, setDraft] = useState<IrrigationDraft>(() => createDraft("", 0));
   const [error, setError] = useState<string | null>(null);
@@ -373,11 +373,16 @@ export default function IrrigationDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields}
+              disabled={!hasFields || !canEdit}
               className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8"
             >
               {t.irrigation.save}
             </Button>
+            {!canEdit && (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                {t.readOnlyNotice}
+              </p>
+            )}
             {(error || !hasFields) && (
               <p className="text-[11px] text-rose-600 dark:text-rose-400 text-center">
                 {hasFields ? error : t.irrigation.needsField}
@@ -460,15 +465,17 @@ export default function IrrigationDialog({
                             <span className="text-zinc-400"> ({depth.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} mm)</span>
                           )}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))}
-                          title={t.irrigation.delete}
-                          aria-label={t.irrigation.delete}
-                          className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))}
+                            title={t.irrigation.delete}
+                            aria-label={t.irrigation.delete}
+                            className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

@@ -480,7 +480,7 @@ function Dashboard() {
                           ? 'dragging'
                           : ''
                         }`}
-                      draggable
+                      draggable={canEdit}
                       onDragStart={(e) => handleDragStart('group', group.id, e)}
                       onDragEnd={handleDragEnd}
                       onDragOver={(e) => handleGroupDragOver(e, group.id)}
@@ -523,13 +523,15 @@ function Dashboard() {
                             <span className="text-xs text-zinc-400 ml-1">{groupFields.length}</span>
                           </div>
                         </div>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group.id); }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 opacity-0 group-hover/item:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-all"
-                          title={t.deleteBtn}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canEdit && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group.id); }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 opacity-0 group-hover/item:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-all"
+                            title={t.deleteBtn}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
 
                       {/* Nested fields inside this group */}
@@ -545,7 +547,7 @@ function Dashboard() {
                                   ? 'dragging'
                                   : ''
                                 }`}
-                              draggable
+                              draggable={canEdit}
                               onDragStart={(e) => { e.stopPropagation(); handleDragStart('field', field.id, e); }}
                               onDragEnd={handleDragEnd}
                               onDragOver={(e) => handleFieldDragOver(e, field.id)}
@@ -568,13 +570,15 @@ function Dashboard() {
                                   <span className="truncate text-[13px]">{field.name}</span>
                                 </div>
                               </button>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-all"
-                                title={t.deleteBtn}
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                              {canEdit && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
+                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-all"
+                                  title={t.deleteBtn}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -599,7 +603,7 @@ function Dashboard() {
                         ? 'dragging'
                         : ''
                       }`}
-                    draggable
+                    draggable={canEdit}
                     onDragStart={(e) => handleDragStart('field', field.id, e)}
                     onDragEnd={handleDragEnd}
                     onDragOver={(e) => handleFieldDragOver(e, field.id)}
@@ -623,13 +627,15 @@ function Dashboard() {
                       </div>
                       <ChevronRight className={`w-4 h-4 opacity-0 transition-opacity ${selectedFieldId === field.id ? "opacity-100" : "group-hover/field:opacity-50"}`} />
                     </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-all"
-                      title={t.deleteBtn}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-all"
+                        title={t.deleteBtn}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -719,7 +725,7 @@ function Dashboard() {
               fields={fields}
               activities={activities}
               onAddActivity={addActivity}
-              onClearActivities={clearActivities}
+              onClearActivities={canEdit ? clearActivities : undefined}
             />
 
           </div>
@@ -818,6 +824,7 @@ function Dashboard() {
                       value={group?.name || ""}
                       onChange={(e) => group && handleRenameGroup(group.id, e.target.value)}
                       placeholder={t.groupName}
+                      disabled={!canEdit}
                     />
                   </div>
                   <div className="space-y-4 pt-4 border-t border-zinc-100 dark:border-zinc-800">
@@ -843,7 +850,9 @@ function Dashboard() {
                 </>
               );
             })() : (
-              <>
+              // One switch for the whole form: a read-only account can read what
+              // a field holds, and every control in here is off.
+              <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
                 <div className="space-y-2">
                   <Label htmlFor="name">{t.fieldName}</Label>
                   <Input
@@ -978,11 +987,11 @@ function Dashboard() {
                     </div>
                   </div>
                 )}
-              </>
+              </fieldset>
             )}
           </div>
 
-          {(selectedFieldId || pendingCoordinates) && (
+          {canEdit && (selectedFieldId || pendingCoordinates) && (
             <div className="px-6 py-3 border-t flex items-center justify-between gap-2">
               {!pendingCoordinates && (
                 <Button

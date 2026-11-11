@@ -120,7 +120,7 @@ export default function SoilAnalysisDialog({
   selectedFieldId,
 }: SoilAnalysisDialogProps) {
   // Analyses belong to the fields, so they live in the server-backed store.
-  const { soilAnalyses: analyses, setSoilAnalyses: setAnalyses } = useFieldData();
+  const { soilAnalyses: analyses, setSoilAnalyses: setAnalyses, canEdit } = useFieldData();
   const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState<SoilDraft>(() => createDraft(""));
@@ -362,11 +362,16 @@ export default function SoilAnalysisDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields}
+              disabled={!hasFields || !canEdit}
               className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8"
             >
               {t.soil.save}
             </Button>
+            {!canEdit && (
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+                {t.readOnlyNotice}
+              </p>
+            )}
             {(error || !hasFields) && (
               <p className="text-[11px] text-rose-600 dark:text-rose-400 text-center">
                 {hasFields ? error : t.soil.needsField}
@@ -422,17 +427,19 @@ export default function SoilAnalysisDialog({
                               </span>
                             );
                           })}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setAnalyses((prev) => prev.filter((item) => item.id !== analysis.id))
-                            }
-                            title={t.soil.delete}
-                            aria-label={t.soil.delete}
-                            className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAnalyses((prev) => prev.filter((item) => item.id !== analysis.id))
+                              }
+                              title={t.soil.delete}
+                              aria-label={t.soil.delete}
+                              className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </span>
                       </div>
 
