@@ -174,6 +174,19 @@ conflicts with themselves. Do not send around the queue. Hiding the page flushes
 it, and `beforeunload` asks while anything is unsaved, because `keepalive` stops
 at 64 KiB and most farms are larger than that.
 
+The queue stops a tab from conflicting with itself; `src/lib/freshness.ts` is
+what keeps it from falling behind everybody else. A tab only used to hear from
+the server when it saved, so one left open while another session saved lost its
+next edit to the `409`. The provider now asks `GET /api/data?since=<revision>`
+every twenty seconds while the page is visible and when it is looked at again;
+the route answers `204` from one row when nothing has moved and the document
+when something has. The answer is adopted only while nothing is unsaved, and an
+answer that arrives after an edit was made is thrown away: adopting it would
+hand the held edit the new revision, and its save would overwrite what the
+other session wrote instead of meeting the `409`. Keep both halves of that rule
+if you touch `createFreshnessCheck`. Adopting this way shows no notice, because
+nothing was dropped, and clears the undo stack like any other adoption.
+
 `src/lib/field-data.ts` holds the shared shape and the sanitisers, and is
 deliberately isomorphic: no `node:fs`, no Leaflet, so the route, the store and
 the browser all validate against one definition. Anything reaching the store

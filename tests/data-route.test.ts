@@ -89,3 +89,41 @@ test("a PUT that leaves data out is answered 400 and erases nothing", async () =
   expect(stored.fields.map((field: { id: string }) => field.id)).toEqual(["fld-1"]);
   expect(stored.groups).toEqual([{ id: "grp-1", name: "Kuzey" }]);
 });
+
+function get(cookie: string, query = ""): Promise<Response> {
+  return GET(
+    new NextRequest(`http://localhost/api/data${query}`, { headers: cookie ? { cookie } : {} })
+  );
+}
+
+test("asking whether anything changed costs no document when nothing has", async () => {
+  const cookie = await signIn();
+  expect((await put(cookie, { revision: 0, data: farm })).status).toBe(200);
+
+  const current = await get(cookie, "?since=1");
+  expect(current.status).toBe(204);
+  expect(await current.text()).toBe("");
+
+  // Any other revision, behind or ahead, gets the document: a database put back
+  // from a backup has a lower one.
+  for (const query of ["?since=0", "?since=2"]) {
+    const moved = await get(cookie, query);
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).revision).toBe(1);
+  }
+
+  // Not a revision, so not a question about one.
+  for (const query of ["?since=", "?since=abc", "?since=1.5", "?since=-1"]) {
+    expect((await get(cookie, query)).status).toBe(200);
+  }
+});
+
+test("a guest learns nothing from the question", async () => {
+  const cookie = await signIn();
+  expect((await put(cookie, { revision: 0, data: farm })).status).toBe(200);
+
+  for (const query of ["?since=0", "?since=1"]) {
+    const response = await get("", query);
+    expect(response.status).toBe(401);
+  }
+});

@@ -4,6 +4,7 @@ import {
   dataFileLocation,
   IncompleteDataError,
   readDocument,
+  readRevision,
   saveData,
 } from "@/lib/server/data-store";
 import {
@@ -41,6 +42,15 @@ export async function GET(request: NextRequest) {
   if ("response" in auth) return auth.response;
 
   try {
+    // `?since=` is an open tab asking whether anybody else has saved. When the
+    // revision it names is still the current one there is nothing to send, and
+    // saying so costs one row rather than the whole farm. Any other revision,
+    // lower ones included, gets the document: a restored backup goes backwards.
+    const since = request.nextUrl.searchParams.get("since") ?? "";
+    if (/^\d+$/.test(since) && Number(since) === (await readRevision())) {
+      return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+    }
+
     const document = await readDocument();
     return NextResponse.json(document, {
       headers: { "Cache-Control": "no-store" },

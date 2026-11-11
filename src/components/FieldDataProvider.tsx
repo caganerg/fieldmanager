@@ -23,6 +23,7 @@ import {
   type StoredDocument,
   type StoredField,
 } from "@/lib/field-data";
+import { createFreshnessCheck } from "@/lib/freshness";
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
 import { type SoilAnalysis } from "@/lib/soil";
 import { defaultActivity, type ActivityItem } from "@/lib/team";
@@ -37,6 +38,11 @@ import { t } from "@/lib/translations";
  * Browser storage still holds the things that are about this browser rather
  * than about the farm — theme, pinned tools, the welcome flag.
  *
+ * After that first read the provider keeps asking whether the revision has
+ * moved, and adopts the server's document while nothing here is unsaved. A tab
+ * left open would otherwise only find out when it saved, and lose that edit to
+ * the 409.
+ *
  * Everything here needs a session: `/api/data` answers a guest with a 401 and
  * a `viewer` with a 403 on writes. The provider is only ever mounted for a
  * signed-in browser (see `page.tsx`), and it stops writing on its own when the
@@ -45,6 +51,11 @@ import { t } from "@/lib/translations";
 
 const ENDPOINT = "/api/data";
 const SAVE_DEBOUNCE_MS = 800;
+
+// How often an open tab asks whether somebody else has saved. The question is
+// one row on the server and an empty answer when nothing changed, so this is
+// set by how long a tab may stay behind, not by what asking costs.
+const FRESHNESS_INTERVAL_MS = 20_000;
 
 // Browsers refuse a `keepalive` request over 64 KiB; this leaves room for the
 // headers. A farm's document passes it long before it stops being an ordinary
@@ -494,6 +505,51 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     protectionLogs,
     activities,
   ]);
+
+  // Keeps a tab that is left open from falling behind: on a timer while the
+  // page is visible, and at once when it is looked at again, which is when a
+  // tab has been away longest. `createFreshnessCheck` decides whether an answer
+  // may be adopted; adopting is the 409 path without the conflict — no edit was
+  // dropped, so there is no notice to show.
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+
+    const check = createFreshnessCheck<StoredDocument>({
+      revision: () => revisionRef.current,
+      hasUnsaved: () => saveQueue.hasUnsaved(),
+      fetchNewer: async (revision) => {
+        const response = await fetch(`${ENDPOINT}?since=${revision}`, { cache: "no-store" });
+        if (response.status === 204) return null;
+        if (response.status === 401) {
+          // The session ended while this tab was open; back to the guest screen.
+          await refreshSession();
+          return null;
+        }
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as StoredDocument;
+      },
+      adopt: (document) => {
+        if (stopped) return;
+        // What is adopted came from the server and must not be written back.
+        skipNextSaveRef.current = true;
+        applyDocument(document);
+      },
+    });
+
+    const checkIfVisible = () => {
+      if (window.document.visibilityState === "visible") void check();
+    };
+    const timer = window.setInterval(checkIfVisible, FRESHNESS_INTERVAL_MS);
+    window.document.addEventListener("visibilitychange", checkIfVisible);
+    window.addEventListener("focus", checkIfVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.document.removeEventListener("visibilitychange", checkIfVisible);
+      window.removeEventListener("focus", checkIfVisible);
+    };
+  }, [ready, saveQueue, applyDocument, refreshSession]);
 
   // Signing out unmounts this, and a save after that could only answer 401.
   useEffect(() => () => saveQueue.clear(), [saveQueue]);

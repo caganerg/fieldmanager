@@ -192,6 +192,18 @@ export async function readDocument(): Promise<StoredDocument> {
   return database().transaction(readAll).deferred();
 }
 
+/**
+ * Only the revision: one row, where `readDocument` reads every record. It is
+ * what an open tab asks for every few seconds to learn whether anybody else has
+ * saved.
+ */
+export async function readRevision(): Promise<number> {
+  const { revision } = database().query("SELECT revision FROM document WHERE id = 1").get() as {
+    revision: number;
+  };
+  return revision;
+}
+
 function replaceSlices(data: FieldData): void {
   const db = database();
   for (const { key, table, properties } of SLICES) {
