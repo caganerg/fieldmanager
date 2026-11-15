@@ -114,6 +114,7 @@
             "amount": "15 kg/da"
           }
         ],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-1",
@@ -264,6 +265,7 @@
             "amount": "15 kg/da"
           }
         ],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-1",
@@ -317,6 +319,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       }
@@ -330,6 +333,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       }
@@ -431,6 +435,7 @@
             "amount": 25
           }
         ],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-x",
@@ -538,6 +543,7 @@
             "amount": ""
           }
         ],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-x",
@@ -581,6 +587,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": [
           {
@@ -617,6 +624,7 @@
             "color": "cccccccccccccccccccccccccccccccccccccccc"
           }
         ],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-dose",
@@ -651,6 +659,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [
           {
             "id": "prot-dose",
@@ -725,6 +734,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       }
@@ -762,6 +772,73 @@
           }
         ],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
+        "protectionLogs": [],
+        "activities": []
+      }
+    },
+    {
+      "name": "an added fertiliser is kept once, trimmed, and never as a second preset",
+      "input": {
+        "fertilizerTypes": [
+          {
+            "id": "t1",
+            "name": "  Kalsiyum   Amonyum Nitrat "
+          },
+          {
+            "id": "t2",
+            "name": "kalsiyum amonyum nitrat"
+          },
+          {
+            "id": "t3",
+            "name": "ÜRE (%46 N)"
+          },
+          {
+            "id": "t4",
+            "name": "   "
+          },
+          {
+            "id": "",
+            "name": "Kimliksiz"
+          },
+          {
+            "name": "Kimliği yok"
+          },
+          "Kompost",
+          {
+            "id": "t5",
+            "name": "Kompost"
+          },
+          {
+            "id": "t6",
+            "name": "İnce Kireç"
+          },
+          {
+            "id": "t7",
+            "name": "ince kireç"
+          }
+        ]
+      },
+      "expected": {
+        "fields": [],
+        "groups": [],
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "fertilizerTypes": [
+          {
+            "id": "t1",
+            "name": "Kalsiyum Amonyum Nitrat"
+          },
+          {
+            "id": "t5",
+            "name": "Kompost"
+          },
+          {
+            "id": "t6",
+            "name": "İnce Kireç"
+          }
+        ],
         "protectionLogs": [],
         "activities": []
       }

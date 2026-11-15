@@ -20,6 +20,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       },
@@ -33,6 +34,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       },
@@ -47,6 +49,7 @@
         "soilAnalyses",
         "irrigationLogs",
         "fertilizerLogs",
+        "fertilizerTypes",
         "protectionLogs",
         "activities"
       ]
@@ -60,6 +63,7 @@
         "soilAnalyses",
         "irrigationLogs",
         "fertilizerLogs",
+        "fertilizerTypes",
         "protectionLogs",
         "activities"
       ]
@@ -73,6 +77,7 @@
         "soilAnalyses",
         "irrigationLogs",
         "fertilizerLogs",
+        "fertilizerTypes",
         "protectionLogs",
         "activities"
       ]
@@ -84,6 +89,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": []
       },
@@ -97,6 +103,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": "",
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": 0
       },

@@ -17,6 +17,7 @@ import { type FieldPolygon } from "@/components/Map";
 import {
   emptyData,
   type FertilizerLog,
+  type FertilizerType,
   type FieldData,
   type IrrigationLog,
   type ProtectionLog,
@@ -84,6 +85,7 @@ interface Snapshot {
   soilAnalyses: SoilAnalysis[];
   irrigationLogs: IrrigationLog[];
   fertilizerLogs: FertilizerLog[];
+  fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
   activities: ActivityItem[];
 }
@@ -116,6 +118,8 @@ interface FieldDataContextValue {
   setIrrigationLogs: Dispatch<SetStateAction<IrrigationLog[]>>;
   fertilizerLogs: FertilizerLog[];
   setFertilizerLogs: Dispatch<SetStateAction<FertilizerLog[]>>;
+  fertilizerTypes: FertilizerType[];
+  setFertilizerTypes: Dispatch<SetStateAction<FertilizerType[]>>;
   protectionLogs: ProtectionLog[];
   setProtectionLogs: Dispatch<SetStateAction<ProtectionLog[]>>;
   activities: ActivityItem[];
@@ -184,6 +188,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   const [soilAnalyses, setSoilAnalyses] = useState<SoilAnalysis[]>([]);
   const [irrigationLogs, setIrrigationLogs] = useState<IrrigationLog[]>([]);
   const [fertilizerLogs, setFertilizerLogs] = useState<FertilizerLog[]>([]);
+  const [fertilizerTypes, setFertilizerTypes] = useState<FertilizerType[]>([]);
   const [protectionLogs, setProtectionLogs] = useState<ProtectionLog[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
@@ -236,6 +241,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setSoilAnalyses(document.soilAnalyses);
     setIrrigationLogs(document.irrigationLogs);
     setFertilizerLogs(document.fertilizerLogs);
+    setFertilizerTypes(document.fertilizerTypes);
     setProtectionLogs(document.protectionLogs);
     setActivities(document.activities);
   }, []);
@@ -312,6 +318,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       soilAnalyses,
       irrigationLogs,
       fertilizerLogs,
+      fertilizerTypes,
       protectionLogs,
       activities,
     };
@@ -335,6 +342,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     soilAnalyses,
     irrigationLogs,
     fertilizerLogs,
+    fertilizerTypes,
     protectionLogs,
     activities,
   ]);
@@ -345,6 +353,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setSoilAnalyses(snapshot.soilAnalyses);
     setIrrigationLogs(snapshot.irrigationLogs);
     setFertilizerLogs(snapshot.fertilizerLogs);
+    setFertilizerTypes(snapshot.fertilizerTypes);
     setProtectionLogs(snapshot.protectionLogs);
     setActivities(snapshot.activities);
   }, []);
@@ -491,6 +500,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       soilAnalyses,
       irrigationLogs,
       fertilizerLogs,
+      fertilizerTypes,
       protectionLogs,
       activities,
     });
@@ -503,6 +513,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     soilAnalyses,
     irrigationLogs,
     fertilizerLogs,
+    fertilizerTypes,
     protectionLogs,
     activities,
   ]);
@@ -602,6 +613,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setSoilAnalyses,
     setIrrigationLogs,
     setFertilizerLogs,
+    setFertilizerTypes,
     setProtectionLogs,
     setActivities,
   });
@@ -630,6 +642,8 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         setIrrigationLogs: edit.setIrrigationLogs,
         fertilizerLogs,
         setFertilizerLogs: edit.setFertilizerLogs,
+        fertilizerTypes,
+        setFertilizerTypes: edit.setFertilizerTypes,
         protectionLogs,
         setProtectionLogs: edit.setProtectionLogs,
         activities,

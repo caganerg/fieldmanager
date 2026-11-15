@@ -84,6 +84,10 @@ function farm() {
     fertilizerLogs: [
       { id: "f1", fieldId: "a", fieldName: "Full", date: "2026-04-01", type: "DAP", amount: "20" },
     ],
+    fertilizerTypes: [
+      { id: "t2", name: "Second id, first place" },
+      { id: "t1", name: "Kompost" },
+    ],
     protectionLogs: [
       {
         id: "p1", fieldId: "a", fieldName: "Full", status: "planned", date: "2026-06-01",
@@ -254,6 +258,23 @@ test("going back a version and forward again does not break the database", async
     ["kept", "f9"],
     ["written-by-the-old-version", "f1"],
   ]);
+});
+
+test("added fertiliser types survive a trip back to a version that predates them", async () => {
+  // A file migrated this far, then opened by 1.0.0: it turns the version back
+  // and never touches the table, so every step after the first runs again.
+  const file = path.join(directory, "fieldmanager.db");
+  const db = new Database(file);
+  for (const migration of MIGRATIONS) {
+    if (typeof migration === "string") db.run(migration);
+    else migration(db);
+  }
+  db.run("INSERT INTO fertilizer_types (id, position, name) VALUES ('t1', 0, 'Kompost')");
+  db.run("PRAGMA user_version = 1");
+  db.close();
+
+  const document = await readDocument();
+  expect(document.fertilizerTypes).toEqual([{ id: "t1", name: "Kompost" }]);
 });
 
 test("opening a database does not turn its version back", async () => {

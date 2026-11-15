@@ -111,6 +111,15 @@ export const MIGRATIONS: readonly Migration[] = [
          AND (SELECT COUNT(*) FROM fields WHERE fields.name = fertilizer_logs.field_name) = 1
     `);
   },
+  // The fertilisers a farm adds beside the presets. IF NOT EXISTS because this
+  // step can be asked to run twice; a version that predates it never writes the
+  // table, so what it holds survives the trip back and forward.
+  `
+  CREATE TABLE IF NOT EXISTS fertilizer_types (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    name TEXT NOT NULL
+  );
+  `,
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -146,6 +155,11 @@ const SLICES = [
     table: "fertilizer_logs",
     properties: ["id", "fieldId", "fieldName", "date", "type", "amount"],
   } satisfies Slice<"fertilizerLogs">,
+  {
+    key: "fertilizerTypes",
+    table: "fertilizer_types",
+    properties: ["id", "name"],
+  } satisfies Slice<"fertilizerTypes">,
   {
     key: "protectionLogs",
     table: "protection_logs",

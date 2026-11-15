@@ -392,6 +392,7 @@
         "soilAnalyses": [],
         "irrigationLogs": [],
         "fertilizerLogs": [],
+        "fertilizerTypes": [],
         "protectionLogs": [],
         "activities": [
           {

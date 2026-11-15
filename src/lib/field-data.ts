@@ -33,6 +33,7 @@ const LIMITS = {
   soilAnalyses: 5000,
   irrigationLogs: 10000,
   fertilizerLogs: 10000,
+  fertilizerTypes: 500,
   protectionLogs: 10000,
   activities: ACTIVITY_LIMIT,
 } as const;
@@ -67,6 +68,36 @@ export interface FertilizerLog {
   amount: string;
 }
 
+/**
+ * The fertilisers every farm is offered. Product names, not translated copy: a
+ * bag of DAP is labelled 18-46-0 wherever it is sold, and the grades are what
+ * the dosage is read against. They are fixed here rather than stored, so they
+ * cannot be deleted and a fresh installation has them from its first start.
+ */
+export const FERTILIZER_PRESETS: readonly string[] = [
+  "Üre (%46 N)",
+  "DAP (18-46-0)",
+  "NPK 15-15-15",
+  "Amonyum Sülfat",
+  "Potasyum Nitrat",
+  "Sıvı / Yaprak Gübresi",
+];
+
+/**
+ * A fertiliser the farm added beside the presets. A record keeps the name it
+ * was written with as text, not this id, so renaming or deleting a type leaves
+ * what was applied in the past saying what it said.
+ */
+export interface FertilizerType {
+  id: string;
+  name: string;
+}
+
+/** The key two fertiliser names are the same product under. */
+export function fertilizerTypeKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+}
+
 /** The parts of the document the app actually edits. */
 export interface FieldData {
   fields: StoredField[];
@@ -74,6 +105,7 @@ export interface FieldData {
   soilAnalyses: SoilAnalysis[];
   irrigationLogs: IrrigationLog[];
   fertilizerLogs: FertilizerLog[];
+  fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
   activities: ActivityItem[];
 }
@@ -92,6 +124,7 @@ export function emptyData(): FieldData {
     soilAnalyses: [],
     irrigationLogs: [],
     fertilizerLogs: [],
+    fertilizerTypes: [],
     protectionLogs: [],
     activities: [],
   };
@@ -196,6 +229,28 @@ export function sanitizeFertilizerLogs(value: unknown): FertilizerLog[] {
 }
 
 /**
+ * The fertilisers the farm added. A type with no name, one that repeats a
+ * preset, or one that repeats an earlier entry is dropped — whatever its case
+ * or spacing, since "üre (%46 n)" in the list beside "Üre (%46 N)" would split
+ * one product's records under two names. Names are stored trimmed.
+ */
+export function sanitizeFertilizerTypes(value: unknown): FertilizerType[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set(FERTILIZER_PRESETS.map(fertilizerTypeKey));
+  const result: FertilizerType[] = [];
+  for (const entry of value.slice(0, LIMITS.fertilizerTypes)) {
+    const source = asRecord(entry);
+    if (!source || typeof source.id !== "string" || source.id === "") continue;
+    const name = text(source.name, MAX_NAME).trim().replace(/\s+/g, " ");
+    const key = fertilizerTypeKey(name);
+    if (key === "" || seen.has(key)) continue;
+    seen.add(key);
+    result.push({ id: source.id.slice(0, MAX_ID), name });
+  }
+  return result;
+}
+
+/**
  * The fertilisation records that belong to a field, in the order they are kept.
  *
  * By id, like every other record. A record used to carry only the field's name,
@@ -266,6 +321,7 @@ export function sanitizeData(value: unknown): FieldData {
     soilAnalyses: sanitizeAnalyses(source.soilAnalyses).slice(0, LIMITS.soilAnalyses),
     irrigationLogs: sanitizeIrrigationLogs(source.irrigationLogs).slice(0, LIMITS.irrigationLogs),
     fertilizerLogs: sanitizeFertilizerLogs(source.fertilizerLogs),
+    fertilizerTypes: sanitizeFertilizerTypes(source.fertilizerTypes),
     protectionLogs: sanitizeProtectionLogs(source.protectionLogs).slice(0, LIMITS.protectionLogs),
     activities: sanitizeActivities(source.activities),
   };

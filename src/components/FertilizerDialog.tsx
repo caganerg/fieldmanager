@@ -25,20 +25,15 @@ import {
   measuredKeys,
 } from "@/lib/soil";
 import { formatDay } from "@/lib/utils";
+import { FERTILIZER_PRESETS, fertilizerTypeKey } from "@/lib/field-data";
+import FertilizerTypesSection from "@/components/FertilizerTypesSection";
 
 const SELECT_CLASS =
   "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
-// Product names, not translated copy: a bag of DAP is labelled 18-46-0
-// wherever it is sold, and the grades are what the dosage is read against.
-const FERTILIZER_TYPES = [
-  "Üre (%46 N)",
-  "DAP (18-46-0)",
-  "NPK 15-15-15",
-  "Amonyum Sülfat",
-  "Potasyum Nitrat",
-  "Sıvı / Yaprak Gübresi",
-];
+// The option that turns the type list into a text box. Not a product name a
+// record could carry: a type is never stored empty, and this one is reserved.
+const NEW_TYPE = "\u0000new";
 
 interface FertilizerDialogProps {
   open: boolean;
@@ -55,12 +50,20 @@ export default function FertilizerDialog({
 }: FertilizerDialogProps) {
   // Both the records and the analyses they are read against are field data, so
   // they come from the server-backed store rather than from this browser.
-  const { fertilizerLogs, setFertilizerLogs, soilAnalyses, canEdit } = useFieldData();
+  const {
+    fertilizerLogs,
+    setFertilizerLogs,
+    fertilizerTypes,
+    setFertilizerTypes,
+    soilAnalyses,
+    canEdit,
+  } = useFieldData();
   const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState({
     fieldId: "",
-    type: FERTILIZER_TYPES[0],
+    type: FERTILIZER_PRESETS[0],
+    customType: "",
     amount: "15",
     date: new Date().toISOString().split("T")[0],
   });
@@ -70,6 +73,32 @@ export default function FertilizerDialog({
   // A record is listed under the name its field has now. The name it was
   // written under is what is left to show once the field is gone.
   const fieldNames = useMemo(() => new Map(fields.map((field) => [field.id, field.name])), [fields]);
+
+  // The presets, then what the farm added, in the order it was added. The
+  // added ones are their own slice of the document, so a type is on everybody's
+  // list from the moment it is added, whether or not anything was recorded
+  // with it yet.
+  const typeOptions = useMemo(() => {
+    const custom = fertilizerTypes.map((type) => type.name);
+    return { custom, all: [...FERTILIZER_PRESETS, ...custom] };
+  }, [fertilizerTypes]);
+
+  // A type that was renamed or deleted since it was picked is no longer on
+  // the list; the form falls back to the first preset rather than holding a
+  // value the select cannot show.
+  const selectedType =
+    draft.type === NEW_TYPE || typeOptions.all.includes(draft.type)
+      ? draft.type
+      : FERTILIZER_PRESETS[0];
+
+  const addingType = selectedType === NEW_TYPE;
+  const customType = draft.customType.trim().replace(/\s+/g, " ");
+  // A name that is already on the list is that entry, whatever its case, so a
+  // record does not split one product into "Üre" and "üre".
+  const existingType = addingType
+    ? typeOptions.all.find((type) => fertilizerTypeKey(type) === fertilizerTypeKey(customType))
+    : undefined;
+  const chosenType = addingType ? existingType ?? customType : selectedType;
 
   // Point the form at whatever field is selected now. It used to keep the id
   // captured when the tool bar first mounted, so opening the dialog after
@@ -93,18 +122,26 @@ export default function FertilizerDialog({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const field = fields.find((f) => f.id === draft.fieldId) || fields[0];
-    if (!field) return;
+    if (!field || chosenType === "") return;
     setFertilizerLogs((prev) => [
       {
         id: createId(),
         fieldId: field.id,
         fieldName: field.name,
         date: draft.date,
-        type: draft.type,
+        type: chosenType,
         amount: `${draft.amount} kg/da`,
       },
       ...prev,
     ]);
+    // A name typed in here joins the list in the same step as the record, so
+    // one undo takes back both.
+    if (addingType) {
+      if (!existingType) {
+        setFertilizerTypes((prev) => [...prev, { id: createId(), name: chosenType }]);
+      }
+      setDraft((prev) => ({ ...prev, type: chosenType, customType: "" }));
+    }
   };
 
   return (
@@ -249,15 +286,36 @@ export default function FertilizerDialog({
                 </Label>
                 <select
                   className={SELECT_CLASS}
-                  value={draft.type}
+                  value={selectedType}
                   onChange={(event) => setDraft({ ...draft, type: event.target.value })}
                 >
-                  {FERTILIZER_TYPES.map((type) => (
+                  {FERTILIZER_PRESETS.map((type) => (
                     <option key={type} value={type}>
                       {type}
                     </option>
                   ))}
+                  {typeOptions.custom.length > 0 && (
+                    <optgroup label={t.fertilizer.customTypes}>
+                      {typeOptions.custom.map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value={NEW_TYPE}>{t.fertilizer.newType}</option>
                 </select>
+                {addingType && (
+                  <Input
+                    autoFocus
+                    maxLength={128}
+                    className="h-8 text-xs bg-white dark:bg-zinc-900"
+                    placeholder={t.fertilizer.newTypePlaceholder}
+                    aria-label={t.fertilizer.newTypeLabel}
+                    value={draft.customType}
+                    onChange={(event) => setDraft({ ...draft, customType: event.target.value })}
+                  />
+                )}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -274,7 +332,7 @@ export default function FertilizerDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields || !canEdit}
+              disabled={!hasFields || !canEdit || chosenType === ""}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs h-8"
             >
               {t.fertilizer.save}
@@ -290,6 +348,15 @@ export default function FertilizerDialog({
               </p>
             )}
           </form>
+
+          <FertilizerTypesSection
+            types={fertilizerTypes}
+            setTypes={setFertilizerTypes}
+            canEdit={canEdit}
+            onRenamed={(from, to) =>
+              setDraft((prev) => (prev.type === from ? { ...prev, type: to } : prev))
+            }
+          />
 
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">

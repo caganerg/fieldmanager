@@ -233,6 +233,16 @@ one written before the id existed, where the migration found no single field of
 that name. While the field exists a record is shown under the name the field
 has now.
 
+Fertiliser types are two lists on purpose. `FERTILIZER_PRESETS` in
+`field-data.ts` is in the source, so every installation has them and nobody can
+delete them; `fertilizerTypes` is a slice of the document, the ones the farm
+added, and the dialog's "Gübre türleri" section adds, renames and deletes those.
+`sanitizeFertilizerTypes` drops a name that repeats a preset or an earlier entry
+under `fertilizerTypeKey` — case and spacing ignored, Turkish casing — because
+"üre" beside "Üre" would split one product's records in two. A record keeps the
+type as text rather than as an id, the same denormalisation as the field name:
+renaming or deleting a type does not rewrite what was applied.
+
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the
 rules below.
