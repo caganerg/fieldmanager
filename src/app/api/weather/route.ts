@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
+import { requireAccount } from "@/lib/server/session";
 
 interface ForecastItem {
   dt_txt: string;
   [key: string]: unknown;
 }
 
-// This route is unauthenticated and open to anyone who can reach the server,
-// so a per-client cap keeps a single caller from burning through the shared
-// OpenWeather quota.
+// The OpenWeather quota is shared by the whole installation, so the route is
+// behind the session like the rest: it used to answer anyone who could reach
+// the server, and the cap below is counted against an address the caller can
+// write for itself. The cap is what is left to keep one signed-in client from
+// burning through the quota on its own.
 const limiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 
 // A wedged upstream should not hold a connection open indefinitely.
 const UPSTREAM_TIMEOUT_MS = 15_000;
 
 export async function GET(request: NextRequest) {
+  // First, so a guest is neither counted nor answered: counted, a guest could
+  // use up the limit of everybody behind the same address.
+  const auth = await requireAccount(request);
+  if ("response" in auth) return auth.response;
+
   if (limiter.isLimited(clientKey(request))) {
     return tooManyRequests(
       "Çok fazla hava durumu isteği. Lütfen kısa süre sonra yeniden deneyin.",
@@ -117,9 +125,11 @@ export async function GET(request: NextRequest) {
         forecast: dailyForecasts
       },
       {
-        // Mirror the 10-minute upstream cache so repeat views are served without
-        // another round trip to this route.
-        headers: { "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=600" }
+        // Not `public`: this is an answer to a signed-in account, and a proxy
+        // in front of the app that kept it would hand it to a guest. The
+        // upstream requests above are still cached for ten minutes, which is
+        // what spares the quota.
+        headers: { "Cache-Control": "no-store" }
       }
     );
     
