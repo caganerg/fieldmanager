@@ -45,6 +45,8 @@ interface AssistantValue {
   unconfigured: boolean;
   /** Which model answered last, when one has. */
   answeredBy: string;
+  /** The last answer came without the effort that was chosen, because the model refused it. */
+  effortIgnored: boolean;
   openAssistant: (context: Partial<AssistantContext>) => void;
   closeAssistant: () => void;
   ask: (question: string) => void;
@@ -69,6 +71,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
   const [error, setError] = useState<string | null>(null);
   const [unconfigured, setUnconfigured] = useState(false);
   const [answeredBy, setAnsweredBy] = useState("");
+  const [effortIgnored, setEffortIgnored] = useState(false);
 
   const openAssistant = useCallback((next: Partial<AssistantContext>) => {
     setContext({ ...GENERAL, ...next });
@@ -83,6 +86,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
     setError(null);
     setUnconfigured(false);
     setAnsweredBy("");
+    setEffortIgnored(false);
   }, []);
 
   const ask = useCallback(
@@ -126,6 +130,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
           const answer = payload as AssistantReply;
           setMessages((prev) => [...prev, { role: "assistant", content: answer.reply }]);
           setAnsweredBy(answer.model || "");
+          setEffortIgnored(answer.effortIgnored === true);
         })
         .catch(() => setError(t.assistant.failed))
         .finally(() => setPending(false));
@@ -141,6 +146,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       error,
       unconfigured,
       answeredBy,
+      effortIgnored,
       openAssistant,
       closeAssistant,
       ask,
@@ -153,6 +159,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       error,
       unconfigured,
       answeredBy,
+      effortIgnored,
       openAssistant,
       closeAssistant,
       ask,

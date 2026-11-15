@@ -120,6 +120,16 @@ export const MIGRATIONS: readonly Migration[] = [
     name TEXT NOT NULL
   );
   `,
+  // Installation settings an administrator makes in the app: the assistant's
+  // model and effort so far. Not a slice of the document, because the document
+  // is rewritten by every editor's save and these are not an editor's to change;
+  // here so that `bun run backup` keeps them with the farm.
+  `
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  `,
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -258,6 +268,31 @@ function replaceSlices(data: FieldData): void {
       );
     });
   }
+}
+
+/** One stored setting, parsed, or null when it was never set. */
+export async function readSetting(key: string): Promise<unknown> {
+  const row = database().query("SELECT value FROM settings WHERE key = ?").get(key) as
+    | { value: string }
+    | null;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return null;
+  }
+}
+
+/** Stores a setting; null removes it. Does not touch the document's revision. */
+export async function writeSetting(key: string, value: unknown): Promise<void> {
+  const db = database();
+  if (value === null) {
+    db.query("DELETE FROM settings WHERE key = ?").run(key);
+    return;
+  }
+  db.query(
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
+  ).run(key, JSON.stringify(value));
 }
 
 export interface SaveResult {

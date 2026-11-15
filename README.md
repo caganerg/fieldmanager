@@ -38,10 +38,20 @@ them unset and the app says the assistant is not set up on this server. Like the
 weather key, all of them are read on the server and there is no in-app field for
 them.
 
+An administrator can change the model and how hard it thinks (its *effort*:
+default, low, medium or high) from the assistant dialog. The menu lists the
+models the configured provider offers to your key, and the choice applies to
+everybody on the installation. `FIELDMANAGER_AI_MODEL` is what answers until
+somebody chooses, and it may be left unset for a hosted provider if an
+administrator will pick one. A model that does not support the chosen effort
+answers without it, and the dialog says so.
+
 To use a model on an [Ollama](https://ollama.com) server, set the provider to
 `ollama` and the model to a name from `ollama list`. It needs no key, and the
 farm's records stay on your own machines. `FIELDMANAGER_AI_BASE_URL` is the
-server's address, `http://127.0.0.1:11434` by default. On a machine without a GPU
+server's address, `http://127.0.0.1:11434` by default. Set
+`FIELDMANAGER_AI_BASE_URL` beside a hosted provider to have both: the menu then
+offers the models `ollama list` shows next to the hosted ones. On a machine without a GPU
 expect an answer to take from a few seconds to a couple of minutes, depending on
 the model and how much it is told about the farm; the first question after the
 model has been idle also has to load it.

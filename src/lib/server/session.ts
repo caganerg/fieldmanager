@@ -132,12 +132,13 @@ export async function requireEditor(
 
 /** A signed-in administrator. */
 export async function requireAdmin(
-  request: NextRequest
+  request: NextRequest,
+  message = "Hesapları yalnızca yönetici yönetebilir."
 ): Promise<{ account: PublicAccount } | { response: NextResponse }> {
   const result = await requireAccount(request);
   if ("response" in result) return result;
   if (result.account.role !== "admin") {
-    return { response: forbidden("Hesapları yalnızca yönetici yönetebilir.") };
+    return { response: forbidden(message) };
   }
   return result;
 }

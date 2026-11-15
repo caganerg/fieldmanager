@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Loader2, RotateCcw, Send, MessageSquareText } from "lucide-react";
 
 import { useAssistant } from "@/components/AssistantProvider";
+import AssistantModelPicker from "@/components/AssistantModelPicker";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +29,7 @@ interface AssistantDialogProps {
 }
 
 export default function AssistantDialog({ open, onOpenChange }: AssistantDialogProps) {
-  const { messages, context, pending, error, unconfigured, answeredBy, ask, reset } =
+  const { messages, context, pending, error, unconfigured, answeredBy, effortIgnored, ask, reset } =
     useAssistant();
 
   const [question, setQuestion] = useState("");
@@ -70,6 +71,10 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
         </DialogHeader>
 
         <div className="space-y-3 py-2">
+          {/* Mounted only while the dialog is open, so the settings are read
+              when somebody is about to ask rather than on every page. */}
+          {open && <AssistantModelPicker />}
+
           {/* What the next question will be answered against. */}
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 flex-wrap">
@@ -165,7 +170,9 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
 
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
               {answeredBy
-                ? `${t.assistant.answeredBy.replace("{model}", answeredBy)} · ${t.assistant.disclaimer}`
+                ? `${t.assistant.answeredBy.replace("{model}", answeredBy)}${
+                    effortIgnored ? ` (${t.assistant.effortIgnored})` : ""
+                  } · ${t.assistant.disclaimer}`
                 : t.assistant.disclaimer}
             </p>
           </form>

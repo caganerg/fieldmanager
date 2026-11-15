@@ -226,6 +226,34 @@ export const t = {
     failed: "Asistan yanıt veremedi. Lütfen yeniden deneyin.",
     unconfigured: "Asistan bu sunucuda henüz etkin değil.",
     retry: "Yeniden dene",
+
+    // The model and effort, chosen by an administrator.
+    modelLabel: "Model",
+    effortLabel: "Efor",
+    modelSettings: "Model ayarları",
+    modelServerDefault: "Sunucu varsayılanı",
+    modelNone: "Model seçilmedi",
+    modelsLoading: "Modeller yükleniyor…",
+    modelsFailed: "Model listesi alınamadı.",
+    modelListError: "liste alınamadı",
+    modelSaving: "Kaydediliyor…",
+    modelSaveFailed: "Ayar kaydedilemedi.",
+    modelAdminOnly: "Modeli yalnızca yönetici değiştirebilir.",
+    modelNoneConfigured: "Sunucuda tanımlı bir sağlayıcı yok.",
+    effortIgnored: "model eforu desteklemedi, eforsuz yanıtladı",
+    effortOllamaSlow: "Ollama'da efor, düşünmeyi açar; işlemcide yanıt dakikalar sürebilir.",
+    providers: {
+      anthropic: "Claude (Anthropic)",
+      openai: "OpenAI",
+      gemini: "Gemini",
+      ollama: "Ollama",
+    },
+    efforts: {
+      default: "Varsayılan",
+      low: "Düşük",
+      medium: "Orta",
+      high: "Yüksek",
+    },
   },
 
   // Crop protection module

@@ -363,36 +363,64 @@ more SDKs to send one POST each would cost more than they return. Provider
 errors become an `AiProviderError` carrying a status; the vendor's own response
 body is logged rather than returned, because it can quote the request, and the
 request holds the farm's records. `thinking` is deliberately not sent: the model
-is operator configuration, so the code cannot know which family it is talking
-to, and the parameter is rejected by some models and required in an older shape
-by others.
+is chosen at run time, so the code cannot know which family it is talking to,
+and the parameter is rejected by some models and required in an older shape by
+others. Depth is the *effort* instead — `default`, `low`, `medium`, `high` —
+and `default` sends nothing, which is what every answer got before there was a
+choice. Each adapter spells a chosen level in its vendor's parameter
+(`output_config.effort`, `reasoning_effort`, `thinkingLevel`, Ollama's `think`
+level), and the hosted ones raise the token cap with it, because thinking is
+counted against the same cap. A vendor that answers `400` to a request carrying
+an effort is asked once more without it, and the reply says so
+(`effortIgnored`), so a setting the model cannot use costs the setting rather
+than the answer. Do not widen that retry to other errors.
 
 Ollama is the exception on purpose, and its adapter sets two things the others
-leave alone. `think: false`, because measured on a CPU a thinking model had not
-answered after several minutes and answered in five seconds without it. And
+leave alone. `think: false` unless an effort was chosen, because measured on a
+CPU a thinking model had not answered after several minutes and answered in
+five seconds without it. And
 `num_ctx`, because Ollama's default window is far smaller than the model's and
 past it the prompt is cut with no error: the model answers from the fragment,
 and the farm's records are what goes. Do not remove either to tidy the adapters
-into one shape. It also has no key, which is why `readProviderConfig` does not
-ask for one, and its address, `FIELDMANAGER_AI_BASE_URL`, comes from the server
+into one shape. It also has no key, which is why `readBackends` does not ask for
+one, and its address, `FIELDMANAGER_AI_BASE_URL`, comes from the server
 environment like everything else here.
+
+An installation can have a hosted vendor and Ollama at once: `readBackends`
+reads the hosted one from `FIELDMANAGER_AI_PROVIDER` and its key, and turns
+Ollama on when that provider is `ollama` or when `FIELDMANAGER_AI_BASE_URL`
+names a server beside it. `FIELDMANAGER_AI_MODEL` is the default for the
+provider it names.
+
+An administrator chooses the model and the effort in the assistant dialog
+(`AssistantModelPicker`), from the lists the providers themselves give
+(`listModels`: the Models API, `/v1/models`, Gemini's `models`, Ollama's
+`/api/tags`). The choice is stored in the `settings` table of the data database
+through `src/lib/server/ai-settings.ts` — not in the field document, which every
+editor's save rewrites — and `resolveSelection` decides what answers: the stored
+choice while its provider is configured, the environment's default otherwise.
+`PUT /api/ai/settings` and `GET /api/ai/models` are administrator-only, and the
+`PUT` refuses a model its provider does not list; everyone signed in may read
+`GET /api/ai/settings`, because the dialog says who answers.
 
 Two rules to keep:
 
-- The key, the provider, the model and the address come from the server
-  environment only.
-  There is no settings field for them and the route must not accept them from
-  the request — the same rule the weather route follows, and for the same
-  reason: that path puts a secret in `localStorage` and lets a client bill
-  somebody else's account.
+- The key, the provider and the address come from the server environment
+  only, and the model is chosen from what those offer. There is no settings
+  field for a key or an address, `/api/ai` accepts neither — nor a model — from
+  the request, and only an administrator may store a choice, checked against
+  the provider's own list. The same rule the weather route follows, and for the
+  same reason: the other path puts a secret in `localStorage` and lets a client
+  bill somebody else's account.
 - The request carries a `fieldId`, not field data. The server already holds the
   document and reads the analyses and records itself. A client that assembled
   its own context could put anything in front of the model and call it a
   measurement, and it would cost more to ship.
 
-The model is named in the environment rather than defaulted in the source
-because model names are the fastest-moving part of all three APIs; a constant
-compiled in here would go stale silently.
+The default model is named in the environment, and the choices come from the
+vendors' own lists, rather than anything being compiled into the source:
+model names are the fastest-moving part of all these APIs, and a constant here
+would go stale silently.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

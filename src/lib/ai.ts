@@ -29,6 +29,47 @@
 export const AI_PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
+/**
+ * How hard the model is asked to think. `default` sends nothing and leaves it
+ * to the model, which is what every answer got before there was a choice. The
+ * other three are the levels every vendor that has the setting agrees on; the
+ * adapters spell them in each vendor's own parameter.
+ */
+export const AI_EFFORTS = ["default", "low", "medium", "high"] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
+
+/**
+ * Which model answers and how hard it thinks: the administrator's choice, or
+ * the server default (`FIELDMANAGER_AI_MODEL`) where there is none.
+ */
+export interface AiSelection {
+  provider: AiProvider;
+  model: string;
+  effort: AiEffort;
+}
+
+/** What `GET /api/ai/settings` answers any signed-in account. */
+export interface AssistantSettings {
+  /** The model the next question goes to, or null when none is set up. */
+  active: AiSelection | null;
+  /** Whether the stored choice is in force, rather than the server default. */
+  chosen: boolean;
+  /** The providers this server is configured for, in the order the menu lists them. */
+  providers: AiProvider[];
+}
+
+/** One provider's models, as `GET /api/ai/models` lists them to an administrator. */
+export interface AiModelGroup {
+  provider: AiProvider;
+  models: string[];
+  /** Set when the provider could not be asked; the list is then empty. */
+  error?: string;
+}
+
+export function isAiEffort(value: unknown): value is AiEffort {
+  return typeof value === "string" && (AI_EFFORTS as readonly string[]).includes(value);
+}
+
 export type AiRole = "user" | "assistant";
 
 export interface AiMessage {
@@ -73,6 +114,13 @@ export interface AssistantReply {
   /** Which vendor answered. Shown to the user; never a key or an endpoint. */
   provider: AiProvider;
   model: string;
+  effort: AiEffort;
+  /**
+   * The model refused the effort it was asked for and answered without it.
+   * Said on screen, because otherwise a setting that does nothing looks like
+   * one that works.
+   */
+  effortIgnored: boolean;
 }
 
 export function isAssistantTopic(value: unknown): value is AssistantTopic {

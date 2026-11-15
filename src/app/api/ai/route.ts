@@ -7,7 +7,13 @@ import {
   MAX_QUESTION_CHARS,
 } from "@/lib/ai";
 import { buildSystemPrompt } from "@/lib/server/ai-context";
-import { AiProviderError, askProvider, readProviderConfig } from "@/lib/server/ai-providers";
+import {
+  AiProviderError,
+  askSelection,
+  readBackends,
+  resolveSelection,
+} from "@/lib/server/ai-providers";
+import { readStoredChoice } from "@/lib/server/ai-settings";
 import {
   clientKey,
   createRateLimiter,
@@ -24,11 +30,12 @@ import { requireAccount } from "@/lib/server/session";
  * adapters in `ai-providers.ts`. This handler is the part that does not change
  * when a fourth vendor is added.
  *
- * The key is read from the server environment and never leaves it, the same
- * rule the weather route follows. There is no settings field for it and the
- * route does not accept one from the request: a client that could name its own
- * endpoint or carry its own key is a client that can bill somebody else's
- * account and put the key in a URL.
+ * The key, the provider and the address are read from the server environment
+ * and never leave it, the same rule the weather route follows, and this route
+ * accepts none of them — nor a model — from the request: a client that could
+ * name its own endpoint, key or model is a client that can bill somebody else's
+ * account. The model and effort an administrator chose in `/api/ai/settings`
+ * are read here, on the server, from what was stored.
  */
 
 export const dynamic = "force-dynamic";
@@ -65,12 +72,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const config = readProviderConfig();
-  if (!config) {
+  const backends = readBackends();
+  let resolved;
+  try {
+    resolved = resolveSelection(backends, await readStoredChoice());
+  } catch (error) {
+    console.error("Assistant settings unreadable:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Asistan ayarları okunamadı." }, { status: 500 });
+  }
+  if (!resolved) {
     return NextResponse.json(
       {
         error:
-          "The assistant is not configured on this server. Set FIELDMANAGER_AI_PROVIDER and FIELDMANAGER_AI_MODEL in .env.local, and FIELDMANAGER_AI_API_KEY for a hosted provider.",
+          "The assistant is not configured on this server. Set FIELDMANAGER_AI_PROVIDER and FIELDMANAGER_AI_MODEL in .env.local, and FIELDMANAGER_AI_API_KEY for a hosted provider, or have an administrator choose a model.",
         unconfigured: true,
       },
       { status: 503 }
@@ -84,16 +98,17 @@ export async function POST(request: NextRequest) {
     // request named a topic and a field; what those mean in terms of analyses
     // and applications is not the client's to decide.
     const system = await buildSystemPrompt(payload.topic, fieldId);
-    const reply = await askProvider(config.provider, {
-      apiKey: config.apiKey,
-      model: config.model,
-      baseUrl: config.baseUrl,
-      system,
-      messages,
-    });
+    const { selection } = resolved;
+    const answer = await askSelection(backends, selection, { system, messages });
 
     return NextResponse.json(
-      { reply, provider: config.provider, model: config.model },
+      {
+        reply: answer.text,
+        provider: selection.provider,
+        model: selection.model,
+        effort: answer.effortIgnored ? "default" : selection.effort,
+        effortIgnored: answer.effortIgnored,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
