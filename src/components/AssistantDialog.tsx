@@ -44,7 +44,13 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
 
   // The stopped question comes back to the box, unless something new has
   // been typed there meanwhile.
-  const handleStop = () => {
+  //
+  // `preventDefault` is not a formality. Stopping turns this button back into
+  // the send button within the same click, and the browser applies a click's
+  // default action after the handlers have run — to a button that is by then
+  // `type="submit"`, which sent the question straight back out.
+  const handleStop = (event: React.MouseEvent) => {
+    event.preventDefault();
     const stopped = stop();
     if (stopped) setQuestion((current) => (current.trim() === "" ? stopped : current));
   };
@@ -163,8 +169,10 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={handleKeyDown}
               />
+              {/* Keyed apart so the two are never one element changing type. */}
               {pending ? (
                 <Button
+                  key="stop"
                   type="button"
                   size="sm"
                   onClick={handleStop}
@@ -176,6 +184,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                 </Button>
               ) : (
                 <Button
+                  key="send"
                   type="submit"
                   size="sm"
                   disabled={question.trim() === ""}
