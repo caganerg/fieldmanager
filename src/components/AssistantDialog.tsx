@@ -21,6 +21,7 @@ const TOPIC_LABELS: Record<AssistantTopic, string> = {
   fertilizer: t.assistant.contextFertilizer,
   soil: t.assistant.contextSoil,
   protection: t.assistant.contextProtection,
+  harvest: t.assistant.contextHarvest,
 };
 
 interface AssistantDialogProps {

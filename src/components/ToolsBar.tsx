@@ -26,7 +26,7 @@ import { DEFAULT_CENTER } from "@/lib/map-constants";
 import { getPolygonCenter } from "@/lib/geo";
 import { useAssistant } from "@/components/AssistantProvider";
 
-// The weather panel and the four module dialogs are the bulk of what this
+// The weather panel and the five module dialogs are the bulk of what this
 // header pulls in, and none of them is on screen when the page loads. Split out,
 // each arrives the first time somebody opens it.
 const WeatherDashboard = dynamic(() => import("@/components/WeatherDashboard"));
@@ -34,6 +34,7 @@ const IrrigationDialog = dynamic(() => import("@/components/IrrigationDialog"));
 const ProtectionDialog = dynamic(() => import("@/components/ProtectionDialog"));
 const FertilizerDialog = dynamic(() => import("@/components/FertilizerDialog"));
 const SoilAnalysisDialog = dynamic(() => import("@/components/SoilAnalysisDialog"));
+const HarvestDialog = dynamic(() => import("@/components/HarvestDialog"));
 import {
   Dialog,
   DialogContent,
@@ -65,8 +66,6 @@ const TOOL_ITEMS = [
     icon: CloudRain,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
-    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
-    status: t.activeStatus,
   },
   {
     id: "irrigation",
@@ -76,8 +75,6 @@ const TOOL_ITEMS = [
     icon: Droplets,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
-    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
-    status: t.activeStatus,
   },
   {
     id: "fertilizer",
@@ -87,8 +84,6 @@ const TOOL_ITEMS = [
     icon: FlaskConical,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 hover:border-amber-400",
-    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
-    status: t.activeStatus,
   },
   {
     id: "pesticide",
@@ -98,8 +93,6 @@ const TOOL_ITEMS = [
     icon: Bug,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-rose-500 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 hover:border-rose-400",
-    badgeColor: "bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300",
-    status: t.activeStatus,
   },
   {
     id: "soil",
@@ -109,8 +102,6 @@ const TOOL_ITEMS = [
     icon: Activity,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
-    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
-    status: t.activeStatus,
   },
   {
     id: "assistant",
@@ -120,8 +111,6 @@ const TOOL_ITEMS = [
     icon: MessageSquareText,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
-    badgeColor: "bg-zinc-100 text-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-300",
-    status: t.activeStatus,
   },
   {
     id: "yield",
@@ -130,9 +119,7 @@ const TOOL_ITEMS = [
     desc: t.featureYieldDesc,
     icon: TrendingUp,
     accent: "text-zinc-500 dark:text-zinc-400",
-    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
-    badgeColor: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
-    status: t.comingSoon,
+    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
 ] as const;
 
@@ -142,7 +129,7 @@ const TOOL_IDS = new Set<string>(TOOL_ITEMS.map((item) => item.id));
 
 // Modules with a real screen of their own. Everything else falls through to the
 // placeholder dialog, so adding a module here is what retires its placeholder.
-const MODULES_WITH_OWN_DIALOG = new Set(["irrigation", "fertilizer", "pesticide", "soil"]);
+const MODULES_WITH_OWN_DIALOG = new Set(["irrigation", "fertilizer", "pesticide", "soil", "yield"]);
 
 // A stored layout can outlive the tool list it was written for. Drop ids that
 // no longer exist and collapse duplicates, which would otherwise render two
@@ -542,13 +529,8 @@ export default function ToolsBar({
                       onClick={() => handleToolClick(item.id)}
                       className="flex-1 min-w-0 text-left cursor-pointer"
                     >
-                      <span className="flex items-center justify-between gap-1.5">
-                        <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate">
-                          {item.title}
-                        </span>
-                        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${item.badgeColor}`}>
-                          {item.status}
-                        </span>
+                      <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate">
+                        {item.title}
                       </span>
                       <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
                         {item.desc}
@@ -625,7 +607,17 @@ export default function ToolsBar({
         />
       )}
 
-      {/* 4. General Extensible Modal for the modules that have no screen yet */}
+      {/* 5. Yield and harvest. The tool id stays "yield" for stored layouts. */}
+      {openedModals.includes("yield") && (
+        <HarvestDialog
+          open={activeModal === "yield"}
+          onOpenChange={(open) => !open && setActiveModal(null)}
+          fields={fields}
+          selectedFieldId={selectedFieldId}
+        />
+      )}
+
+      {/* General Extensible Modal for the modules that have no screen yet */}
       <Dialog
         open={Boolean(activeModal && !MODULES_WITH_OWN_DIALOG.has(activeModal))}
         onOpenChange={(open) => !open && setActiveModal(null)}

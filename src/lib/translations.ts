@@ -159,8 +159,6 @@ export const t = {
 
   featuresBtn: "Araçlar",
   featuresTitle: "Tarım araçları ve modüller",
-  comingSoon: "Yakında",
-  activeStatus: "Etkin",
   inDevelopment: "Geliştiriliyor",
   closeBtn: "Kapat",
 
@@ -175,7 +173,7 @@ export const t = {
   featureSoilAnalysis: "Toprak analizi",
   featureSoilAnalysisDesc: "pH, organik madde ve toprak sağlığı raporları",
   featureYield: "Verim ve hasat",
-  featureYieldDesc: "Verim tahminleri ve üretim istatistikleri",
+  featureYieldDesc: "Hasat kayıtları ve dekar başına verim",
   featureAssistant: "Asistan",
   featureAssistantDesc: "Tarlalarınızla ilgili sorular, kendi kayıtlarınıza göre yanıtlanır",
 
@@ -221,6 +219,7 @@ export const t = {
     contextFertilizer: "Gübreleme",
     contextSoil: "Toprak analizi",
     contextProtection: "Bitki koruma",
+    contextHarvest: "Verim ve hasat",
     answeredBy: "Yanıtlayan: {model}",
     // A dosage is the farmer's call, and a model does not walk the field.
     disclaimer: "Bu bir yönlendirmedir, reçete değildir; ziraat mühendisinize danışın.",
@@ -379,6 +378,46 @@ export const t = {
       pivot: "Merkezi pivot",
       other: "Diğer",
     },
+  },
+
+  // Yield and harvest module
+  harvest: {
+    title: "Verim",
+    addTitle: "Hasat kaydı",
+    date: "Hasat tarihi",
+    crop: "Ürün",
+    cropPlaceholder: "Örn. Buğday",
+    area: "Hasat edilen alan (m²)",
+    wholeField: "Tüm tarla",
+    modeLabel: "Girilen miktar",
+    modes: {
+      perDecare: "Dekar başına (kg/da)",
+      total: "Toplam ağırlık (kg)",
+    },
+    modesShort: {
+      perDecare: "kg/da",
+      total: "Toplam kg",
+    },
+    amountPerDecare: "Verim (kg/da)",
+    amountTotal: "Alınan ürün (kg)",
+    previewYield: "Verim: {value}",
+    previewTotal: "Toplam: {value}",
+    yieldUnit: "kg/da",
+    save: "Hasadı kaydet",
+    delete: "Kaydı sil",
+    lastTitle: "Son hasat",
+    lastYield: "Son verim",
+    averageYield: "Ortalama verim",
+    totalHarvested: "Toplam ürün",
+    harvestCount: "{n} hasat",
+    historyTitle: "Hasat geçmişi",
+    farmTitle: "Tarlalara göre son verim",
+    empty: "Bu tarla için henüz hasat kaydı yok.",
+    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
+    needsDate: "Hasat tarihini girin.",
+    needsArea: "Hasat edilen alanı metrekare olarak girin.",
+    needsAmount: "Alınan ürünü girin.",
+    saved: "Hasat kaydedildi.",
   },
 
   // Soil analysis module

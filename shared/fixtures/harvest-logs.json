@@ -1,0 +1,71 @@
+{
+  "function": "sanitizeHarvestLogs",
+  "$comment": "A harvest record keeps the weight and the harvested area; the yield is derived from them. A figure that is not a positive finite number reads as not recorded, a day that is not a plain calendar day reads as none, and a record without an id is dropped.",
+  "cases": [
+    {
+      "name": "a whole record passes through",
+      "input": [
+        {
+          "id": "h1",
+          "fieldId": "fld-1",
+          "fieldName": "145 Ada 2 Parsel",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 12000,
+          "totalKg": 5400
+        }
+      ],
+      "expected": [
+        {
+          "id": "h1",
+          "fieldId": "fld-1",
+          "fieldName": "145 Ada 2 Parsel",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 12000,
+          "totalKg": 5400
+        }
+      ]
+    },
+    {
+      "name": "junk figures and days read as not recorded, and a record with no id is dropped",
+      "input": [
+        { "fieldId": "fld-1", "totalKg": 100 },
+        {
+          "id": "h2",
+          "date": "2026-07-02T10:00:00.000Z",
+          "areaSqm": -5,
+          "totalKg": "5400",
+          "crop": 7
+        },
+        { "id": "h3", "date": "dün", "areaSqm": 1e12, "totalKg": null },
+        "not a record"
+      ],
+      "expected": [
+        {
+          "id": "h2",
+          "fieldId": "",
+          "fieldName": "",
+          "date": "2026-07-02",
+          "crop": "",
+          "areaSqm": 0,
+          "totalKg": 0
+        },
+        {
+          "id": "h3",
+          "fieldId": "",
+          "fieldName": "",
+          "date": "",
+          "crop": "",
+          "areaSqm": 1000000000,
+          "totalKg": 0
+        }
+      ]
+    },
+    {
+      "name": "not a list is no records",
+      "input": { "id": "h1" },
+      "expected": []
+    }
+  ]
+}

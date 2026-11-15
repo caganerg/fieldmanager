@@ -13,6 +13,12 @@ import {
   type FertilizerLog,
 } from "@/lib/field-data";
 import { getPolygonArea } from "@/lib/geo";
+import {
+  sanitizeHarvestLogs,
+  totalKgFor,
+  yieldPerDecare,
+  type HarvestEntryMode,
+} from "@/lib/harvest";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
@@ -44,6 +50,17 @@ function apply(fn: string, input: unknown): unknown {
     case "fertilizerLogsForField": {
       const { logs, field } = input as { logs: FertilizerLog[]; field: { id: string; name: string } };
       return fertilizerLogsForField(logs, field);
+    }
+    case "sanitizeHarvestLogs":
+      return sanitizeHarvestLogs(input);
+    case "harvestYield": {
+      const { mode, amount, areaSqm } = input as {
+        mode: HarvestEntryMode;
+        amount: number;
+        areaSqm: number;
+      };
+      const totalKg = totalKgFor(mode, amount, areaSqm);
+      return { totalKg, yield: yieldPerDecare(totalKg, areaSqm) };
     }
     case "sanitizeMessages":
       return sanitizeMessages(input);

@@ -11,6 +11,7 @@ import { type FieldPolygon } from "@/components/Map";
 import type { LatLngTuple } from "leaflet";
 import HistoryControls from "@/components/HistoryControls";
 import OverviewStrip from "@/components/OverviewStrip";
+import FieldHarvestPanel from "@/components/FieldHarvestPanel";
 import ToolsBar from "@/components/ToolsBar";
 import UsersMenu from "@/components/UsersMenu";
 import FieldDataProvider, { useFieldData } from "@/components/FieldDataProvider";
@@ -925,6 +926,13 @@ function Dashboard() {
                     onChange={(e) => setFormData({ ...formData, harvestDate: e.target.value })}
                   />
                 </div>
+
+                {/* Yield sits under the expected harvest date, for a field that
+                    exists: a parcel still being drawn has no records yet. */}
+                {!pendingCoordinates && (() => {
+                  const field = fields.find(f => f.id === selectedFieldId);
+                  return field ? <FieldHarvestPanel field={field} /> : null;
+                })()}
 
                 <div className="space-y-2">
                   <Label className="flex items-center gap-1.5">

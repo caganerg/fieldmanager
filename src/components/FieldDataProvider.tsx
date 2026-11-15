@@ -19,6 +19,7 @@ import {
   type FertilizerLog,
   type FertilizerType,
   type FieldData,
+  type HarvestLog,
   type IrrigationLog,
   type ProtectionLog,
   type StoredDocument,
@@ -87,6 +88,7 @@ interface Snapshot {
   fertilizerLogs: FertilizerLog[];
   fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
+  harvestLogs: HarvestLog[];
   activities: ActivityItem[];
 }
 
@@ -122,6 +124,8 @@ interface FieldDataContextValue {
   setFertilizerTypes: Dispatch<SetStateAction<FertilizerType[]>>;
   protectionLogs: ProtectionLog[];
   setProtectionLogs: Dispatch<SetStateAction<ProtectionLog[]>>;
+  harvestLogs: HarvestLog[];
+  setHarvestLogs: Dispatch<SetStateAction<HarvestLog[]>>;
   activities: ActivityItem[];
   setActivities: Dispatch<SetStateAction<ActivityItem[]>>;
 }
@@ -190,6 +194,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   const [fertilizerLogs, setFertilizerLogs] = useState<FertilizerLog[]>([]);
   const [fertilizerTypes, setFertilizerTypes] = useState<FertilizerType[]>([]);
   const [protectionLogs, setProtectionLogs] = useState<ProtectionLog[]>([]);
+  const [harvestLogs, setHarvestLogs] = useState<HarvestLog[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
   const [ready, setReady] = useState(false);
@@ -243,6 +248,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs(document.fertilizerLogs);
     setFertilizerTypes(document.fertilizerTypes);
     setProtectionLogs(document.protectionLogs);
+    // A document from before the slice existed has none; the server always
+    // sends it now, but a tab can outlive a deploy.
+    setHarvestLogs(document.harvestLogs ?? []);
     setActivities(document.activities);
   }, []);
 
@@ -320,6 +328,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       fertilizerLogs,
       fertilizerTypes,
       protectionLogs,
+      harvestLogs,
       activities,
     };
     const previous = presentRef.current;
@@ -344,6 +353,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     fertilizerLogs,
     fertilizerTypes,
     protectionLogs,
+    harvestLogs,
     activities,
   ]);
 
@@ -355,6 +365,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs(snapshot.fertilizerLogs);
     setFertilizerTypes(snapshot.fertilizerTypes);
     setProtectionLogs(snapshot.protectionLogs);
+    setHarvestLogs(snapshot.harvestLogs);
     setActivities(snapshot.activities);
   }, []);
 
@@ -502,6 +513,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       fertilizerLogs,
       fertilizerTypes,
       protectionLogs,
+      harvestLogs,
       activities,
     });
   }, [
@@ -515,6 +527,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     fertilizerLogs,
     fertilizerTypes,
     protectionLogs,
+    harvestLogs,
     activities,
   ]);
 
@@ -615,6 +628,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs,
     setFertilizerTypes,
     setProtectionLogs,
+    setHarvestLogs,
     setActivities,
   });
 
@@ -646,6 +660,8 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         setFertilizerTypes: edit.setFertilizerTypes,
         protectionLogs,
         setProtectionLogs: edit.setProtectionLogs,
+        harvestLogs,
+        setHarvestLogs: edit.setHarvestLogs,
         activities,
         setActivities: edit.setActivities,
       }}

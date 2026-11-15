@@ -130,6 +130,16 @@ export const MIGRATIONS: readonly Migration[] = [
     value TEXT NOT NULL
   );
   `,
+  // Harvest records. IF NOT EXISTS for the same reason as the two above: a
+  // version that predates the table never writes it, so it survives a trip back.
+  `
+  CREATE TABLE IF NOT EXISTS harvest_logs (
+    id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+    field_id TEXT NOT NULL, field_name TEXT NOT NULL,
+    date TEXT NOT NULL, crop TEXT NOT NULL,
+    area_sqm REAL NOT NULL, total_kg REAL NOT NULL
+  );
+  `,
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -177,6 +187,11 @@ const SLICES = [
       "id", "fieldId", "fieldName", "status", "date", "method", "agent", "target", "dose", "notes",
     ],
   } satisfies Slice<"protectionLogs">,
+  {
+    key: "harvestLogs",
+    table: "harvest_logs",
+    properties: ["id", "fieldId", "fieldName", "date", "crop", "areaSqm", "totalKg"],
+  } satisfies Slice<"harvestLogs">,
   {
     key: "activities",
     table: "activities",

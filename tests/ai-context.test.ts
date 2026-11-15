@@ -71,3 +71,46 @@ test("a fertilisation question reads the field's own applications, by id", async
   expect(farm).toContain("DAP (18-46-0), 20 kg/da — Yeni Ad");
   expect(farm).toContain("Üre (%46 N), 15 kg/da — Eski Ad");
 });
+
+test("a yield question reads the field's harvests, with the yield worked out", async () => {
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        { id: "f1", name: "Kuzey", coordinates: square, cropType: "Buğday" },
+        { id: "f2", name: "Güney", coordinates: square },
+      ],
+      harvestLogs: [
+        { id: "h1", fieldId: "f1", fieldName: "Kuzey", date: "2025-07-01", crop: "Buğday", areaSqm: 12000, totalKg: 4800 },
+        { id: "h2", fieldId: "f1", fieldName: "Kuzey", date: "2026-07-02", crop: "Buğday", areaSqm: 12000, totalKg: 5400 },
+        { id: "h3", fieldId: "f2", fieldName: "Güney", date: "2026-07-03", crop: "Arpa", areaSqm: 10000, totalKg: 3000 },
+      ],
+      fertilizerLogs: [
+        { id: "l1", fieldId: "f1", fieldName: "Kuzey", date: "2026-04-01", type: "DAP (18-46-0)", amount: "20 kg/da" },
+      ],
+    },
+    0
+  );
+
+  const prompt = await buildSystemPrompt("harvest", "f1");
+  // Weight, area and the yield the two make, newest first.
+  expect(prompt).toContain("- 2026-07-02: Buğday, 5.400 kg from 12 da, = 450 kg/da");
+  expect(prompt).toContain("- 2025-07-01: Buğday, 4.800 kg from 12 da, = 400 kg/da");
+  expect(prompt.indexOf("2026-07-02")).toBeLessThan(prompt.indexOf("2025-07-01"));
+  // What went into the field before the harvest is part of the answer.
+  expect(prompt).toContain("DAP (18-46-0)");
+  // Another field's harvest is not.
+  expect(prompt).not.toContain("Arpa");
+
+  // A dosage question sees the yields it is aimed at.
+  expect(await buildSystemPrompt("fertilizer", "f1")).toContain("= 450 kg/da");
+  // A soil question does not.
+  expect(await buildSystemPrompt("soil", "f1")).not.toContain("kg/da");
+
+  // The register carries one clause per field, not the records.
+  const general = await buildSystemPrompt("general", "");
+  expect(general).toContain("last yield: 450 kg/da (2026-07-02), average 425 kg/da over 2 harvests");
+  expect(general).toContain("last yield: 300 kg/da (2026-07-03)");
+  expect(general).toContain("- harvest records: 3");
+  expect(general).not.toContain("4.800 kg");
+});

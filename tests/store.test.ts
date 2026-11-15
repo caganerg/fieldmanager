@@ -94,6 +94,12 @@ function farm() {
         method: "chemical", agent: "Sulphur", target: "Mildew", dose: "100 ml/da", notes: "",
       },
     ],
+    harvestLogs: [
+      {
+        id: "h1", fieldId: "a", fieldName: "Full", date: "2026-07-02", crop: "Wheat",
+        areaSqm: 12345.6, totalKg: 5555.52,
+      },
+    ],
     activities: [
       { id: "new", user: "Ada", action: "Newest first, by position", timestamp: 2, type: "default" },
       { id: "old", user: "Ada", action: "Same millisecond would tie", timestamp: 2, type: "default" },

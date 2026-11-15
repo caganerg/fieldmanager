@@ -1,0 +1,37 @@
+{
+  "function": "harvestYield",
+  "$comment": "What a typed figure stands for. `mode` is how it was entered: `perDecare` is multiplied out over the area to the total that is stored, `total` is stored as it is. `yield` is the stored total over the area in decares, which is what the screen shows either way. A figure entered per decare comes back as itself. Nothing over no area is no yield, not a division by zero.",
+  "tolerance": 1e-9,
+  "cases": [
+    {
+      "name": "a total over twelve decares",
+      "input": { "mode": "total", "amount": 5400, "areaSqm": 12000 },
+      "expected": { "totalKg": 5400, "yield": 450 }
+    },
+    {
+      "name": "a yield per decare is multiplied out, and comes back as itself",
+      "input": { "mode": "perDecare", "amount": 450, "areaSqm": 12345 },
+      "expected": { "totalKg": 5555.25, "yield": 450 }
+    },
+    {
+      "name": "a total on a parcel smaller than a decare",
+      "input": { "mode": "total", "amount": 300, "areaSqm": 500 },
+      "expected": { "totalKg": 300, "yield": 600 }
+    },
+    {
+      "name": "no area gives no total per decare and no yield",
+      "input": { "mode": "perDecare", "amount": 450, "areaSqm": 0 },
+      "expected": { "totalKg": 0, "yield": null }
+    },
+    {
+      "name": "a total with no area is kept, but has no yield",
+      "input": { "mode": "total", "amount": 5400, "areaSqm": 0 },
+      "expected": { "totalKg": 5400, "yield": null }
+    },
+    {
+      "name": "no amount is nothing",
+      "input": { "mode": "total", "amount": 0, "areaSqm": 12000 },
+      "expected": { "totalKg": 0, "yield": null }
+    }
+  ]
+}

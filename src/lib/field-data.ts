@@ -1,3 +1,4 @@
+import { sanitizeHarvestLogs, type HarvestLog } from "@/lib/harvest";
 import { sanitizeIrrigationLogs, type IrrigationLog } from "@/lib/irrigation";
 import { sanitizeProtectionLogs, type ProtectionLog } from "@/lib/protection";
 import { sanitizeAnalyses, type SoilAnalysis } from "@/lib/soil";
@@ -35,6 +36,7 @@ const LIMITS = {
   fertilizerLogs: 10000,
   fertilizerTypes: 500,
   protectionLogs: 10000,
+  harvestLogs: 10000,
   activities: ACTIVITY_LIMIT,
 } as const;
 
@@ -107,6 +109,7 @@ export interface FieldData {
   fertilizerLogs: FertilizerLog[];
   fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
+  harvestLogs: HarvestLog[];
   activities: ActivityItem[];
 }
 
@@ -126,6 +129,7 @@ export function emptyData(): FieldData {
     fertilizerLogs: [],
     fertilizerTypes: [],
     protectionLogs: [],
+    harvestLogs: [],
     activities: [],
   };
 }
@@ -323,8 +327,9 @@ export function sanitizeData(value: unknown): FieldData {
     fertilizerLogs: sanitizeFertilizerLogs(source.fertilizerLogs),
     fertilizerTypes: sanitizeFertilizerTypes(source.fertilizerTypes),
     protectionLogs: sanitizeProtectionLogs(source.protectionLogs).slice(0, LIMITS.protectionLogs),
+    harvestLogs: sanitizeHarvestLogs(source.harvestLogs).slice(0, LIMITS.harvestLogs),
     activities: sanitizeActivities(source.activities),
   };
 }
 
-export type { IrrigationLog, ProtectionLog, SoilAnalysis };
+export type { HarvestLog, IrrigationLog, ProtectionLog, SoilAnalysis };

@@ -394,6 +394,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "harvestLogs": [],
         "activities": [
           {
             "id": "act-0",

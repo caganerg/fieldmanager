@@ -243,6 +243,15 @@ under `fertilizerTypeKey` — case and spacing ignored, Turkish casing — becau
 type as text rather than as an id, the same denormalisation as the field name:
 renaming or deleting a type does not rewrite what was applied.
 
+Harvest records (`src/lib/harvest.ts`, the `harvestLogs` slice) keep the
+weight that came off and the area it came off, and the yield in kg/da is
+worked out from the two, never stored beside them. A person may type either a
+yield per decare or the total weight; `totalKgFor` turns the first into the
+second, so one figure is stored and the screen cannot show two that disagree.
+The area is the record's own, not the field's, so redrawing a parcel does not
+change what last year yielded. `HarvestEntry` is the one form, used by the
+module dialog and, compact, by the side panel under the harvest date.
+
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the
 rules below.
@@ -314,9 +323,9 @@ dashboard and the data provider are only mounted for a signed-in browser, so
 
 ## The assistant
 
-There is one assistant, reachable from four places: the "Ask AI" tool in the
-header, and a button in each of the fertilization, soil and crop protection
-dialogs. They share
+There is one assistant, reachable from five places: the "Ask AI" tool in the
+header, and a button in each of the fertilization, soil, crop protection and
+harvest dialogs. They share
 one conversation, owned by `src/components/AssistantProvider.tsx` and drawn by
 `AssistantDialog`. Three chat surfaces with three histories is exactly the split
 this avoids — the entry points differ only in the *context* they attach to the
@@ -348,8 +357,13 @@ named by its method, because whether a beneficial was released or a product was
 sprayed is what the answer turns on, and it arrives as two lists — carried out
 and planned — because a plan has not happened and advising on the strength of a
 spray that was only pencilled in is the failure worth designing against. A
-`general` one gets a register of the fields and the record counts, and none of
-the detail. Measurements are rendered with the band
+`harvest` one gets that field's harvests — weight, area and the kg/da the two
+make, all three, since a yield alone cannot tell a whole parcel from a corner —
+beside its fertilisation, watering and latest analysis, which are what a change
+in yield is read against; a `fertilizer` one gets the last few harvests too,
+because the yield is what a dose is aimed at. A
+`general` one gets a register of the fields, with each one's latest and average
+yield in a clause, and the record counts, and none of the detail. Measurements are rendered with the band
 they fall in ("Organik Madde 1.4 % (Düşük)") using the same `rateMeasurement`
 the dialogs display, so the answer and the screen cannot disagree about what
 counts as low. The caps at the top of the file are a token budget, not a

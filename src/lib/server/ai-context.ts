@@ -12,6 +12,7 @@ import {
   treatmentsForField,
   type ProtectionLog,
 } from "@/lib/protection";
+import { byNewestHarvest, yieldPerDecare, type HarvestLog } from "@/lib/harvest";
 import { readDocument } from "@/lib/server/data-store";
 import type { AssistantTopic } from "@/lib/ai";
 import {
@@ -44,6 +45,13 @@ const MAX_ANALYSES_PER_FIELD = 4;
 const MAX_FERTILIZER_LOGS = 20;
 const MAX_IRRIGATION_LOGS = 8;
 const MAX_PROTECTION_LOGS = 20;
+const MAX_HARVEST_LOGS = 12;
+// A dosage question reads the last few seasons for the yield they are aimed
+// at; the full history belongs to a question about yield.
+const MAX_HARVESTS_FOR_FERTILIZER = 4;
+// A yield question gets the latest report only: what the soil held, not how
+// it has moved.
+const MAX_ANALYSES_FOR_HARVEST = 1;
 
 const LOCALE = "tr-TR";
 
@@ -52,13 +60,58 @@ function decares(field: StoredField): string {
   return `${(sqm / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} da`;
 }
 
-function describeField(field: StoredField, groupName: string): string {
+function number(value: number, digits = 1): string {
+  return value.toLocaleString(LOCALE, { maximumFractionDigits: digits });
+}
+
+/** "450 kg/da", or nothing for a record with no area or no weight. */
+function yieldText(totalKg: number, areaSqm: number): string {
+  const value = yieldPerDecare(totalKg, areaSqm);
+  return value === null ? "" : `${number(value)} kg/da`;
+}
+
+/**
+ * The field's yield in one clause, for the register: the latest harvest and
+ * the average over all of them. Two numbers per field is what "which field
+ * does best" needs, and the detail stays with the harvest topic.
+ */
+function yieldSummary(logs: HarvestLog[]): string {
+  if (logs.length === 0) return "";
+  const latest = logs[0];
+  const parts = [`last yield: ${yieldText(latest.totalKg, latest.areaSqm) || "not recorded"} (${latest.date || "undated"})`];
+  if (logs.length > 1) {
+    const totalKg = logs.reduce((sum, log) => sum + log.totalKg, 0);
+    const areaSqm = logs.reduce((sum, log) => sum + log.areaSqm, 0);
+    const average = yieldText(totalKg, areaSqm);
+    if (average) parts.push(`average ${average} over ${logs.length} harvests`);
+  }
+  return parts.join(", ");
+}
+
+function describeField(field: StoredField, groupName: string, harvests: HarvestLog[] = []): string {
   const parts = [`${field.name} (${decares(field)})`];
   if (field.cropType) parts.push(`crop: ${field.cropType}`);
   if (groupName) parts.push(`group: ${groupName}`);
   if (field.plantDate) parts.push(`planted: ${field.plantDate.slice(0, 10)}`);
-  if (field.harvestDate) parts.push(`harvest: ${field.harvestDate.slice(0, 10)}`);
+  if (field.harvestDate) parts.push(`expected harvest: ${field.harvestDate.slice(0, 10)}`);
+  const yields = yieldSummary(harvests);
+  if (yields) parts.push(yields);
   return `- ${parts.join(", ")}`;
+}
+
+/**
+ * One harvest: the weight, the area it came off and the yield the two make.
+ * All three go in, because the yield is derived — a model shown only
+ * "450 kg/da" cannot tell a whole parcel from a corner of one.
+ */
+function describeHarvestLog(log: HarvestLog, fieldName: string): string {
+  const parts = [
+    log.crop || "crop not recorded",
+    `${number(log.totalKg)} kg from ${number(log.areaSqm / 1000, 2)} da`,
+  ];
+  const value = yieldText(log.totalKg, log.areaSqm);
+  if (value) parts.push(`= ${value}`);
+  return `- ${log.date || "undated"}: ${parts.join(", ")}${fieldName ? ` — ${fieldName}` : ""}`;
 }
 
 /**
@@ -140,11 +193,30 @@ function analysesFor(document: StoredDocument, field: StoredField | undefined): 
   return [...analyses].sort(byNewestSample).slice(0, MAX_ANALYSES_PER_FIELD);
 }
 
+/** The field's harvests newest first, or the whole farm's with no field. */
+function harvestsFor(document: StoredDocument, field: StoredField | undefined): HarvestLog[] {
+  const logs = document.harvestLogs ?? [];
+  return (field ? logs.filter((log) => log.fieldId === field.id) : [...logs]).sort(byNewestHarvest);
+}
+
+function harvestLines(document: StoredDocument, field: StoredField | undefined, limit: number): string[] {
+  const names = new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+  return harvestsFor(document, field)
+    .slice(0, limit)
+    .map((log) => describeHarvestLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
+}
+
 function fieldRegister(document: StoredDocument): string[] {
   const groupNames = new Map(document.groups.map((group) => [group.id, group.name]));
   return document.fields
     .slice(0, MAX_FIELDS_LISTED)
-    .map((field) => describeField(field, field.groupId ? groupNames.get(field.groupId) || "" : ""));
+    .map((field) =>
+      describeField(
+        field,
+        field.groupId ? groupNames.get(field.groupId) || "" : "",
+        harvestsFor(document, field)
+      )
+    );
 }
 
 /**
@@ -167,12 +239,14 @@ const HOUSE_RULES = [
 
 const TOPIC_RULES: Record<AssistantTopic, string> = {
   general:
-    "The question is a general one about the farm. The field register is below; if answering needs a specific field's analyses or applications, say which field you would need to look at.",
+    "The question is a general one about the farm. The field register is below, with each field's latest and average yield where harvests are recorded; if answering needs a specific field's analyses or applications, say which field you would need to look at.",
   fertilizer:
-    "The question is about fertilisation. Read the applications already made together with the latest soil analysis: the analysis says what the soil holds, the log says what has been added to it, and a recommendation has to account for both.",
+    "The question is about fertilisation. Read the applications already made together with the latest soil analysis: the analysis says what the soil holds, the log says what has been added to it, and a recommendation has to account for both. The past harvests are there because the yield a field has given is what a dose is aimed at and what the crop took out of the soil.",
   soil: "The question is about soil analysis. The reports below carry each measurement with the band it falls in, using the classification the application itself displays.",
   protection:
     "The question is about crop protection. The treatments are in two lists: what has been carried out, and what is only planned and has not happened yet. Never treat a planned treatment as done — if the answer depends on one going ahead, say so. Each entry says which approach was used — biological, meaning a beneficial organism was released, or chemical, meaning a product was sprayed — along with what was applied, what it was aimed at and at what dose. Both the product and the beneficial were typed by the grower, so treat the spelling as theirs and do not correct a name into a different one. Where a run of sprays repeats the same product against the same pest, resistance is worth raising; where a biological treatment is in play, say plainly if a chemical suggestion would undo it.",
+  harvest:
+    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and weather, variety and pests are not in these records, so say when the answer could lie there. Compare yields of the same crop only.",
 };
 
 /**
@@ -221,7 +295,24 @@ export async function buildSystemPrompt(
     );
   }
 
-  if (topic === "fertilizer") {
+  if (topic === "harvest") {
+    records.push(
+      section(
+        "HARVESTS (most recent first)",
+        harvestLines(document, field, MAX_HARVEST_LOGS),
+        "No harvest has been recorded for this scope."
+      )
+    );
+    records.push(
+      section(
+        "LATEST SOIL ANALYSIS",
+        analysesFor(document, field).slice(0, MAX_ANALYSES_FOR_HARVEST).map(describeAnalysis),
+        "No soil analysis has been recorded for this scope."
+      )
+    );
+  }
+
+  if (topic === "fertilizer" || topic === "harvest") {
     records.push(
       section(
         "FERTILIZATION APPLIED (most recent first)",
@@ -230,8 +321,19 @@ export async function buildSystemPrompt(
       )
     );
 
+    if (topic === "fertilizer") {
+      records.push(
+        section(
+          "PAST HARVESTS (most recent first)",
+          harvestLines(document, field, MAX_HARVESTS_FOR_FERTILIZER),
+          "No harvest has been recorded for this scope."
+        )
+      );
+    }
+
     // Water moves nutrients and leaches them, so the recent watering is context
-    // for a dosage question even though nobody asked about irrigation.
+    // for a dosage question even though nobody asked about irrigation, and a
+    // dry season is one of the first things a fall in yield is read against.
     // Copied before sorting: with no field selected this is the document's own
     // array, and the rest of this function reads it too.
     const irrigation = (
@@ -276,7 +378,7 @@ export async function buildSystemPrompt(
 
   if (topic === "general") {
     records.push(
-      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}`
+      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- harvest records: ${(document.harvestLogs ?? []).length}`
     );
   }
 
