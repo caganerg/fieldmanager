@@ -87,8 +87,8 @@ const TOOL_ITEMS = [
     icon: FlaskConical,
     accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 hover:border-amber-400",
-    badgeColor: "bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300",
-    status: t.inDevelopment,
+    badgeColor: "bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300",
+    status: t.activeStatus,
   },
   {
     id: "pesticide",
