@@ -1,5 +1,5 @@
 # Field Manager
-**Version: 1.0.0**
+**Version: 1.1.0**
 Field Manager is a modern web application for managing fields, crops, and agricultural lands.
 
 ## 📦 Requirements
