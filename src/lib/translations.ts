@@ -211,6 +211,7 @@ export const t = {
     ask: "Asistana sor",
     placeholder: "Bu tarlayla ilgili bir soru sorun…",
     send: "Gönder",
+    stop: "Yanıtı durdur",
     thinking: "Yanıt hazırlanıyor…",
     newChat: "Yeniden başla",
     // Shown once, before anything has been asked.

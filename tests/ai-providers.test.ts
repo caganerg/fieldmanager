@@ -4,6 +4,7 @@ import { sanitizeMessages, type AiEffort } from "@/lib/ai";
 import {
   AiProviderError,
   askProvider,
+  CANCELLED_STATUS,
   forgetModelLists,
   listModels,
   readBackends,
@@ -188,6 +189,24 @@ test("a model that refuses the effort is asked again without it, and says so", a
 test("a refusal without an effort is not retried", async () => {
   reply = () => Response.json({ error: "bad" }, { status: 400 });
   await expect(ask()).rejects.toMatchObject({ status: 502, rejected: true });
+  expect(calls).toHaveLength(1);
+});
+
+test("a cancelled question stops the call, and is not asked again without the effort", async () => {
+  // Answers only after a long while, like a model thinking on a CPU.
+  reply = () => new Response(new ReadableStream({ start() {} }), { status: 200 });
+  const controller = new AbortController();
+  const pending = askProvider("ollama", {
+    apiKey: "",
+    model: "tiny:1b",
+    baseUrl: server.url.origin,
+    system: "Farm context",
+    messages: sanitizeMessages([{ role: "user", content: "Ne zaman sulayayım?" }]),
+    effort: "high",
+    signal: controller.signal,
+  });
+  setTimeout(() => controller.abort(), 50);
+  await expect(pending).rejects.toMatchObject({ status: CANCELLED_STATUS });
   expect(calls).toHaveLength(1);
 });
 

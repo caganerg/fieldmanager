@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, RotateCcw, Send, MessageSquareText } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCcw, Send, Square, MessageSquareText } from "lucide-react";
 
 import { useAssistant } from "@/components/AssistantProvider";
 import AssistantModelPicker from "@/components/AssistantModelPicker";
@@ -29,7 +29,7 @@ interface AssistantDialogProps {
 }
 
 export default function AssistantDialog({ open, onOpenChange }: AssistantDialogProps) {
-  const { messages, context, pending, error, unconfigured, answeredBy, effortIgnored, ask, reset } =
+  const { messages, context, pending, error, unconfigured, answeredBy, effortIgnored, ask, stop, reset } =
     useAssistant();
 
   const [question, setQuestion] = useState("");
@@ -41,6 +41,13 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
     const thread = threadRef.current;
     if (thread) thread.scrollTop = thread.scrollHeight;
   }, [messages, pending]);
+
+  // The stopped question comes back to the box, unless something new has
+  // been typed there meanwhile.
+  const handleStop = () => {
+    const stopped = stop();
+    if (stopped) setQuestion((current) => (current.trim() === "" ? stopped : current));
+  };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -91,7 +98,6 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
               <button
                 type="button"
                 onClick={reset}
-                disabled={pending}
                 className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -157,15 +163,28 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={handleKeyDown}
               />
-              <Button
-                type="submit"
-                size="sm"
-                disabled={pending || question.trim() === ""}
-                className="bg-zinc-600 hover:bg-zinc-700 text-white text-xs h-9 px-3 shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span className="sr-only">{t.assistant.send}</span>
-              </Button>
+              {pending ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleStop}
+                  title={t.assistant.stop}
+                  className="bg-zinc-600 hover:bg-zinc-700 text-white text-xs h-9 px-3 shrink-0"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span className="sr-only">{t.assistant.stop}</span>
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={question.trim() === ""}
+                  className="bg-zinc-600 hover:bg-zinc-700 text-white text-xs h-9 px-3 shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span className="sr-only">{t.assistant.send}</span>
+                </Button>
+              )}
             </div>
 
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500">

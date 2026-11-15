@@ -157,6 +157,19 @@ export interface AiCall {
   system: string;
   messages: AiMessage[];
   effort: AiEffort;
+  /**
+   * Aborted when whoever asked has stopped waiting: the person pressed stop,
+   * or closed the page. Passed down to the vendor call so the model stops
+   * too — on Ollama that is minutes of CPU, on a hosted vendor it is the bill.
+   */
+  signal?: AbortSignal;
+}
+
+/** Thrown when the question was cancelled; the route has nobody to answer. */
+export const CANCELLED_STATUS = 499;
+
+function cancelled(): never {
+  throw new AiProviderError("Soru iptal edildi.", CANCELLED_STATUS);
 }
 
 /** Thrown with a status the route can map, and never carrying the key. */
@@ -224,6 +237,7 @@ async function callAnthropic({
   system,
   messages,
   effort,
+  signal,
 }: AiCall): Promise<string> {
   const client = new Anthropic({ apiKey, timeout: timeoutFor(effort), maxRetries: 1 });
 
@@ -241,7 +255,7 @@ async function callAnthropic({
       ...(effort === "default" ? {} : { output_config: { effort } }),
       system,
       messages: messages.map((message) => ({ role: message.role, content: message.content })),
-    });
+    }, { signal });
 
     // `content` is a union of block types; only the text blocks are the answer.
     const text = response.content
@@ -256,6 +270,7 @@ async function callAnthropic({
     return text === "" ? emptyAnswer() : text;
   } catch (error) {
     if (error instanceof AiProviderError) throw error;
+    if (error instanceof Anthropic.APIUserAbortError || signal?.aborted) cancelled();
     // Most specific first: an operator whose key is wrong needs a different
     // message from a farm that has simply asked too much this minute.
     if (error instanceof Anthropic.AuthenticationError) {
@@ -288,17 +303,21 @@ async function requestJson(
   headers: Record<string, string>,
   body: unknown,
   label: string,
-  timeoutMs = TIMEOUT_MS
+  timeoutMs = TIMEOUT_MS,
+  cancel?: AbortSignal
 ) {
+  const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
   try {
     response = await fetch(url, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      // Closing the connection is how Ollama learns to stop generating.
+      signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
     });
   } catch {
+    if (cancel?.aborted) cancelled();
     throw new AiProviderError("Sağlayıcıya ulaşılamadı.", 502);
   }
 
@@ -322,11 +341,12 @@ async function requestJson(
   }
 
   return response.json().catch(() => {
+    if (cancel?.aborted) cancelled();
     throw new AiProviderError("Sağlayıcı geçersiz yanıt döndürdü.", 502);
   });
 }
 
-async function callOpenAi({ apiKey, model, system, messages, effort }: AiCall): Promise<string> {
+async function callOpenAi({ apiKey, model, system, messages, effort, signal }: AiCall): Promise<string> {
   // OpenAI is the one of the three that takes the system prompt as a leading
   // message rather than its own parameter.
   const payload = {
@@ -347,14 +367,15 @@ async function callOpenAi({ apiKey, model, system, messages, effort }: AiCall): 
     { Authorization: `Bearer ${apiKey}` },
     payload,
     "OpenAI",
-    timeoutFor(effort)
+    timeoutFor(effort),
+    signal
   )) as { choices?: { message?: { content?: unknown } }[] };
 
   const text = data.choices?.[0]?.message?.content;
   return typeof text === "string" && text.trim() !== "" ? text.trim() : emptyAnswer();
 }
 
-async function callGemini({ apiKey, model, system, messages, effort }: AiCall): Promise<string> {
+async function callGemini({ apiKey, model, system, messages, effort, signal }: AiCall): Promise<string> {
   const payload = {
     systemInstruction: { parts: [{ text: system }] },
     // Gemini calls the assistant role "model"; this is the rename `@/lib/ai`
@@ -378,7 +399,8 @@ async function callGemini({ apiKey, model, system, messages, effort }: AiCall): 
     { "x-goog-api-key": apiKey },
     payload,
     "Gemini",
-    timeoutFor(effort)
+    timeoutFor(effort),
+    signal
   )) as { candidates?: { content?: { parts?: { text?: unknown }[] } }[] };
 
   const text = (data.candidates?.[0]?.content?.parts || [])
@@ -389,7 +411,7 @@ async function callGemini({ apiKey, model, system, messages, effort }: AiCall): 
   return text === "" ? emptyAnswer() : text;
 }
 
-async function callOllama({ baseUrl, model, system, messages, effort }: AiCall): Promise<string> {
+async function callOllama({ baseUrl, model, system, messages, effort, signal }: AiCall): Promise<string> {
   const payload = {
     model,
     stream: false,
@@ -414,7 +436,8 @@ async function callOllama({ baseUrl, model, system, messages, effort }: AiCall):
     {},
     payload,
     "Ollama",
-    effort === "default" ? OLLAMA_TIMEOUT_MS : OLLAMA_THINKING_TIMEOUT_MS
+    effort === "default" ? OLLAMA_TIMEOUT_MS : OLLAMA_THINKING_TIMEOUT_MS,
+    signal
   )) as { message?: { content?: unknown; thinking?: unknown }; done_reason?: unknown };
 
   const text = data.message?.content;
@@ -454,7 +477,12 @@ export async function askProvider(provider: AiProvider, call: AiCall): Promise<P
   try {
     return { text: await ADAPTERS[provider](call), effortIgnored: false };
   } catch (error) {
-    if (!(error instanceof AiProviderError) || !error.rejected || call.effort === "default") {
+    if (
+      !(error instanceof AiProviderError) ||
+      !error.rejected ||
+      call.effort === "default" ||
+      call.signal?.aborted
+    ) {
       throw error;
     }
     return { text: await ADAPTERS[provider]({ ...call, effort: "default" }), effortIgnored: true };
@@ -465,7 +493,7 @@ export async function askProvider(provider: AiProvider, call: AiCall): Promise<P
 export function askSelection(
   backends: AiBackends,
   selection: AiSelection,
-  prompt: { system: string; messages: AiMessage[] }
+  prompt: { system: string; messages: AiMessage[]; signal?: AbortSignal }
 ): Promise<ProviderAnswer> {
   const credentials = credentialsFor(backends, selection.provider);
   if (!credentials) {

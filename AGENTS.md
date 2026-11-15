@@ -375,6 +375,15 @@ an effort is asked once more without it, and the reply says so
 (`effortIgnored`), so a setting the model cannot use costs the setting rather
 than the answer. Do not widen that retry to other errors.
 
+A question can be stopped while it is being answered. `stop()` in
+`AssistantProvider` aborts the fetch and takes the question back out of the
+thread — left in, `sanitizeMessages` would merge it into the next one — and the
+dialog puts it back in the box. The route hands `request.signal` to the
+adapters, so the vendor call is cancelled too: measured on a CPU, Ollama's
+runner went from 537 % to idle within seconds of the browser letting go, where
+before it would have thought on for minutes for nobody. A cancelled call is a
+`499` and is never retried without the effort.
+
 Ollama is the exception on purpose, and its adapter sets two things the others
 leave alone. `think: false` unless an effort was chosen, because measured on a
 CPU a thinking model had not answered after several minutes and answered in

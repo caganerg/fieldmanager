@@ -10,6 +10,7 @@ import { buildSystemPrompt } from "@/lib/server/ai-context";
 import {
   AiProviderError,
   askSelection,
+  CANCELLED_STATUS,
   readBackends,
   resolveSelection,
 } from "@/lib/server/ai-providers";
@@ -99,7 +100,13 @@ export async function POST(request: NextRequest) {
     // and applications is not the client's to decide.
     const system = await buildSystemPrompt(payload.topic, fieldId);
     const { selection } = resolved;
-    const answer = await askSelection(backends, selection, { system, messages });
+    // The request's own signal: aborted when the browser stops waiting, which
+    // stops the vendor call rather than leaving it to run to the end unread.
+    const answer = await askSelection(backends, selection, {
+      system,
+      messages,
+      signal: request.signal,
+    });
 
     return NextResponse.json(
       {
@@ -113,6 +120,8 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     if (error instanceof AiProviderError) {
+      // Nobody is listening for a cancelled question's answer; this is for the log.
+      if (error.status === CANCELLED_STATUS) return new NextResponse(null, { status: CANCELLED_STATUS });
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     // Anything else is ours — a missing data file, a bug in the prompt builder.

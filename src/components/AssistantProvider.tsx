@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
 import AssistantDialog from "@/components/AssistantDialog";
 import {
@@ -50,6 +50,12 @@ interface AssistantValue {
   openAssistant: (context: Partial<AssistantContext>) => void;
   closeAssistant: () => void;
   ask: (question: string) => void;
+  /**
+   * Stops waiting for the answer and takes the question back out of the
+   * thread, returning it so it can be put back in the box. Left in, it would
+   * be merged into the next question as if both had been asked.
+   */
+  stop: () => string;
   reset: () => void;
 }
 
@@ -73,6 +79,14 @@ export default function AssistantProvider({ children }: { children: React.ReactN
   const [answeredBy, setAnsweredBy] = useState("");
   const [effortIgnored, setEffortIgnored] = useState(false);
 
+  // The question in flight. Aborting it closes the request, which is what
+  // stops the model on the server; the id is what keeps an answer that was
+  // already on its way from landing after it was stopped.
+  const inFlightRef = useRef<{ id: number; controller: AbortController; question: string } | null>(
+    null
+  );
+  const nextIdRef = useRef(0);
+
   const openAssistant = useCallback((next: Partial<AssistantContext>) => {
     setContext({ ...GENERAL, ...next });
     setError(null);
@@ -81,7 +95,23 @@ export default function AssistantProvider({ children }: { children: React.ReactN
 
   const closeAssistant = useCallback(() => setOpen(false), []);
 
+  const stop = useCallback((): string => {
+    const current = inFlightRef.current;
+    if (!current) return "";
+    inFlightRef.current = null;
+    current.controller.abort();
+    setPending(false);
+    // The question is the last turn while nothing has answered it.
+    setMessages((prev) =>
+      prev.length > 0 && prev[prev.length - 1].role === "user" ? prev.slice(0, -1) : prev
+    );
+    return current.question;
+  }, []);
+
   const reset = useCallback(() => {
+    inFlightRef.current?.controller.abort();
+    inFlightRef.current = null;
+    setPending(false);
     setMessages([]);
     setError(null);
     setUnconfigured(false);
@@ -110,16 +140,23 @@ export default function AssistantProvider({ children }: { children: React.ReactN
         messages: next,
       });
 
+      const controller = new AbortController();
+      const id = (nextIdRef.current += 1);
+      inFlightRef.current = { id, controller, question };
+      const isCurrent = () => inFlightRef.current?.id === id;
+
       fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
+        signal: controller.signal,
       })
         .then(async (response) => {
           // A route that is missing or broken answers with HTML, not JSON, so
           // the parse is the thing that has to be guarded rather than the
           // status — an unreadable body is a failure whatever the code says.
           const payload = await response.json().catch(() => null);
+          if (!isCurrent()) return;
           if (!response.ok || !payload || typeof payload.reply !== "string") {
             const message =
               payload && typeof payload.error === "string" ? payload.error : t.assistant.failed;
@@ -132,8 +169,15 @@ export default function AssistantProvider({ children }: { children: React.ReactN
           setAnsweredBy(answer.model || "");
           setEffortIgnored(answer.effortIgnored === true);
         })
-        .catch(() => setError(t.assistant.failed))
-        .finally(() => setPending(false));
+        // A stopped question rejects here too; that is not a failure to show.
+        .catch(() => {
+          if (isCurrent()) setError(t.assistant.failed);
+        })
+        .finally(() => {
+          if (!isCurrent()) return;
+          inFlightRef.current = null;
+          setPending(false);
+        });
     },
     [context.fieldId, context.topic, messages, pending]
   );
@@ -150,6 +194,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       openAssistant,
       closeAssistant,
       ask,
+      stop,
       reset,
     }),
     [
@@ -163,6 +208,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       openAssistant,
       closeAssistant,
       ask,
+      stop,
       reset,
     ]
   );
