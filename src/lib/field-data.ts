@@ -55,6 +55,12 @@ export interface StoredGroup {
 
 export interface FertilizerLog {
   id: string;
+  /**
+   * The field the record belongs to. Empty only on a record written before
+   * records carried one, where no single field had its name.
+   */
+  fieldId: string;
+  /** The name the field had when this was written; it outlives the field. */
   fieldName: string;
   date: string;
   type: string;
@@ -181,11 +187,30 @@ function sanitizeLogs<T extends { id: string }>(
 export function sanitizeFertilizerLogs(value: unknown): FertilizerLog[] {
   return sanitizeLogs<FertilizerLog>(value, LIMITS.fertilizerLogs, (source, id) => ({
     id,
+    fieldId: text(source.fieldId, MAX_ID),
     fieldName: text(source.fieldName, MAX_NAME),
     date: text(source.date, 32),
     type: text(source.type, MAX_NAME),
     amount: text(source.amount, 32),
   }));
+}
+
+/**
+ * The fertilisation records that belong to a field, in the order they are kept.
+ *
+ * By id, like every other record. A record used to carry only the field's name,
+ * so renaming the field orphaned its records and two fields of one name shared
+ * theirs. The name is still what a record with no id is matched on: it was
+ * written before the id existed and the migration found no single field for it,
+ * and dropping it from every field would lose it from the one it was meant for.
+ */
+export function fertilizerLogsForField(
+  logs: FertilizerLog[],
+  field: { id: string; name: string }
+): FertilizerLog[] {
+  return logs.filter((log) =>
+    log.fieldId ? log.fieldId === field.id : log.fieldName === field.name
+  );
 }
 
 /**

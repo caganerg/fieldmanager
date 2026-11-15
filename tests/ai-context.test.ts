@@ -1,0 +1,73 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { emptyData } from "@/lib/field-data";
+import { buildSystemPrompt } from "@/lib/server/ai-context";
+import { saveData } from "@/lib/server/data-store";
+
+/**
+ * What the model is told about the farm, built from a real database. A dosage
+ * answer is only as good as the applications it is read against, so which
+ * records count as a field's own is the thing worth pinning.
+ */
+
+let directory: string;
+const environment = { ...process.env };
+
+beforeEach(() => {
+  directory = mkdtempSync(path.join(tmpdir(), "fieldmanager-context-"));
+  process.env.FIELDMANAGER_DATA_DIR = directory;
+});
+
+afterEach(() => {
+  process.env = { ...environment };
+  rmSync(directory, { recursive: true, force: true });
+});
+
+const square: [number, number][] = [
+  [38.72, 35.48],
+  [38.721, 35.48],
+  [38.721, 35.482],
+];
+
+test("a fertilisation question reads the field's own applications, by id", async () => {
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        // Renamed since its first application was recorded…
+        { id: "f1", name: "Yeni Ad", coordinates: square },
+        // …and this one has taken the name it used to have.
+        { id: "f2", name: "Eski Ad", coordinates: square },
+      ],
+      fertilizerLogs: [
+        { id: "l1", fieldId: "f1", fieldName: "Eski Ad", date: "2026-04-01", type: "DAP (18-46-0)", amount: "20 kg/da" },
+        { id: "l2", fieldId: "f2", fieldName: "Eski Ad", date: "2026-04-02", type: "Üre (%46 N)", amount: "15 kg/da" },
+        // From before records carried an id: the name is all there is to go on.
+        { id: "l3", fieldId: "", fieldName: "Yeni Ad", date: "2026-04-03", type: "NPK 15-15-15", amount: "30 kg/da" },
+      ],
+    },
+    0
+  );
+
+  const renamed = await buildSystemPrompt("fertilizer", "f1");
+  expect(renamed).toContain("DAP (18-46-0)");
+  expect(renamed).toContain("NPK 15-15-15");
+  expect(renamed).not.toContain("Üre (%46 N)");
+  // The record is described under the name the field has now.
+  expect(renamed).not.toContain("Eski Ad");
+
+  const other = await buildSystemPrompt("fertilizer", "f2");
+  expect(other).toContain("Üre (%46 N)");
+  expect(other).not.toContain("DAP (18-46-0)");
+  expect(other).not.toContain("NPK 15-15-15");
+
+  // With no field chosen every application is listed, each under its field's
+  // current name.
+  const farm = await buildSystemPrompt("fertilizer", "");
+  expect(farm).toContain("DAP (18-46-0), 20 kg/da — Yeni Ad");
+  expect(farm).toContain("Üre (%46 N), 15 kg/da — Eski Ad");
+});

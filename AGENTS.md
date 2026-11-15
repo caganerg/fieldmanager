@@ -135,7 +135,11 @@ defaults to `./data`, which is gitignored.
 `src/lib/server/sqlite.ts` opens both databases, through `bun:sqlite`: that is
 why the app needs the Bun runtime and not just Bun as a package manager, and why
 there is no database dependency. Migrations are append-only arrays in the two
-stores. Calls are synchronous, so a transaction cannot be interleaved — which is
+stores. A step is SQL, or a function when it has to look first: versions up to
+1.0.0 set `user_version` to their own count whatever it was, so a step added
+since can be asked to run twice on a file that went back a version and forward
+again, and must leave what it already did alone. Opening a file no longer turns
+its version back. Calls are synchronous, so a transaction cannot be interleaved — which is
 also why slow work, `scrypt` above all, must happen before one starts, with the
 check repeated inside it. WAL mode means the `.db` alone is not the data:
 `bun run backup` is the only safe copy of a running app, and `cp` is not.
@@ -220,6 +224,14 @@ ordered, the client draws them in array order, and the activity log is
 newest-first by position with nothing sorting it on the way to the screen. Slices
 have no foreign keys between them on purpose, because a record outlives its
 field and keeps the denormalised name that says so.
+
+Every record names its field by id and keeps that name beside it. Fertilisation
+records used to have the name alone, so a rename orphaned them and two fields
+of one name shared theirs. `fertilizerLogsForField` is what says which records
+are a field's own, and it falls back to the name only for a record with no id:
+one written before the id existed, where the migration found no single field of
+that name. While the field exists a record is shown under the name the field
+has now.
 
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the

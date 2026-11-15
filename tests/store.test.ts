@@ -18,7 +18,12 @@ import {
   sessionTokenHash,
   updateAccount,
 } from "@/lib/server/auth-store";
-import { IncompleteDataError, readDocument, saveData } from "@/lib/server/data-store";
+import {
+  IncompleteDataError,
+  MIGRATIONS,
+  readDocument,
+  saveData,
+} from "@/lib/server/data-store";
 
 /**
  * The two stores against real databases, one fresh directory per test. These
@@ -76,7 +81,9 @@ function farm() {
         waterM3: 20, method: "drip", nextDate: "",
       },
     ],
-    fertilizerLogs: [{ id: "f1", fieldName: "Full", date: "2026-04-01", type: "DAP", amount: "20" }],
+    fertilizerLogs: [
+      { id: "f1", fieldId: "a", fieldName: "Full", date: "2026-04-01", type: "DAP", amount: "20" },
+    ],
     protectionLogs: [
       {
         id: "p1", fieldId: "a", fieldName: "Full", status: "planned", date: "2026-06-01",
@@ -187,6 +194,84 @@ test("a repeated id costs the repeat, not the save", async () => {
   );
   expect(ok).toBe(true);
   expect(document.groups).toEqual([{ id: "same", name: "First" }, { id: "b", name: "" }]);
+});
+
+test("a database from before fertilisation records carried a field id gains one", async () => {
+  // The file as the first schema left it: a record named its field and nothing
+  // else, so renaming the field orphaned it.
+  const file = path.join(directory, "fieldmanager.db");
+  const old = new Database(file);
+  old.run(MIGRATIONS[0] as string);
+  old.run("PRAGMA user_version = 1");
+  const field = old.query("INSERT INTO fields (id, position, name, coordinates) VALUES (?, ?, ?, ?)");
+  field.run("f1", 0, "Dere Kenarı", JSON.stringify(square));
+  field.run("f2", 1, "İkiz", JSON.stringify(square));
+  field.run("f3", 2, "İkiz", JSON.stringify(square));
+  const log = old.query(
+    `INSERT INTO fertilizer_logs (id, position, field_name, date, type, amount)
+     VALUES (?, ?, ?, '2026-04-01', 'DAP', '20 kg/da')`
+  );
+  log.run("one", 0, "Dere Kenarı"); // exactly one field of that name
+  log.run("twins", 1, "İkiz"); // two, and nothing says which
+  log.run("gone", 2, "Silinmiş"); // none
+  old.close();
+
+  const document = await readDocument();
+  expect(document.fertilizerLogs.map((entry) => [entry.id, entry.fieldId, entry.fieldName])).toEqual([
+    ["one", "f1", "Dere Kenarı"],
+    ["twins", "", "İkiz"],
+    ["gone", "", "Silinmiş"],
+  ]);
+  expect(document.fertilizerLogs[0]).toEqual({
+    id: "one", fieldId: "f1", fieldName: "Dere Kenarı", date: "2026-04-01", type: "DAP", amount: "20 kg/da",
+  });
+  expect(document.fields.map((entry) => entry.id)).toEqual(["f1", "f2", "f3"]);
+  expect(document.revision).toBe(0);
+});
+
+test("going back a version and forward again does not break the database", async () => {
+  // What 1.0.0 leaves behind when it is run against a migrated file: it writes
+  // records without the new column's value and turns the version back to 1, so
+  // the migration is asked to run a second time.
+  const file = path.join(directory, "fieldmanager.db");
+  const old = new Database(file);
+  old.run(MIGRATIONS[0] as string);
+  old.run("ALTER TABLE fertilizer_logs ADD COLUMN field_id TEXT NOT NULL DEFAULT ''");
+  old.run("PRAGMA user_version = 1");
+  old
+    .query("INSERT INTO fields (id, position, name, coordinates) VALUES ('f1', 0, 'Dere Kenarı', ?)")
+    .run(JSON.stringify(square));
+  old.run(
+    `INSERT INTO fertilizer_logs (id, position, field_id, field_name, date, type, amount) VALUES
+       ('kept', 0, 'f9', 'Dere Kenarı', '2026-04-01', 'DAP', '20 kg/da'),
+       ('written-by-the-old-version', 1, '', 'Dere Kenarı', '2026-04-02', 'DAP', '20 kg/da')`
+  );
+  old.close();
+
+  const document = await readDocument();
+  expect(document.fertilizerLogs.map((entry) => [entry.id, entry.fieldId])).toEqual([
+    // An id that is already there is not second-guessed from the name.
+    ["kept", "f9"],
+    ["written-by-the-old-version", "f1"],
+  ]);
+});
+
+test("opening a database does not turn its version back", async () => {
+  // A file a later version has migrated further than this one knows about.
+  const file = path.join(directory, "fieldmanager.db");
+  const newer = new Database(file);
+  for (const migration of MIGRATIONS) {
+    if (typeof migration === "string") newer.run(migration);
+    else migration(newer);
+  }
+  newer.run("PRAGMA user_version = 99");
+  newer.close();
+
+  await readDocument();
+  const { user_version: version } = new Database(file, { readonly: true })
+    .query("PRAGMA user_version")
+    .get() as { user_version: number };
+  expect(version).toBe(99);
 });
 
 test("a document handed out can be changed without touching the next one", async () => {

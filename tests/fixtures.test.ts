@@ -6,7 +6,12 @@ import { expect, test } from "bun:test";
 
 import { sanitizeMessages } from "@/lib/ai";
 import { normalizeUsername, validatePassword, validateUsername } from "@/lib/auth";
-import { missingSlices, sanitizeData } from "@/lib/field-data";
+import {
+  fertilizerLogsForField,
+  missingSlices,
+  sanitizeData,
+  type FertilizerLog,
+} from "@/lib/field-data";
 import { getPolygonArea } from "@/lib/geo";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
@@ -36,6 +41,10 @@ function apply(fn: string, input: unknown): unknown {
       return sanitizeData(input);
     case "missingSlices":
       return missingSlices(input);
+    case "fertilizerLogsForField": {
+      const { logs, field } = input as { logs: FertilizerLog[]; field: { id: string; name: string } };
+      return fertilizerLogsForField(logs, field);
+    }
     case "sanitizeMessages":
       return sanitizeMessages(input);
     case "normalizeUsername":

@@ -7,7 +7,7 @@ import {
   type FieldData,
   type StoredDocument,
 } from "@/lib/field-data";
-import { dataDir, openDatabase } from "@/lib/server/sqlite";
+import { dataDir, openDatabase, type Migration } from "@/lib/server/sqlite";
 
 /**
  * Field data lives in a SQLite database on the machine the app is installed on.
@@ -23,7 +23,8 @@ import { dataDir, openDatabase } from "@/lib/server/sqlite";
 const FILE_NAME = "fieldmanager.db";
 
 /**
- * Append-only; see `openDatabase`.
+ * Append-only; see `openDatabase`. Exported for the test that starts from a file
+ * an earlier version left behind.
  *
  * Every slice carries `position` because the document's arrays are ordered and
  * the client draws them in array order: the activity log is newest-first by
@@ -34,7 +35,7 @@ const FILE_NAME = "fieldmanager.db";
  * `field_id` and `field_name` after the field is deleted — that denormalisation
  * is how it still reads correctly — and a field may name a group that is gone.
  */
-const MIGRATIONS = [
+export const MIGRATIONS: readonly Migration[] = [
   `
   CREATE TABLE document (
     id         INTEGER PRIMARY KEY CHECK (id = 1),
@@ -90,6 +91,26 @@ const MIGRATIONS = [
     timestamp REAL NOT NULL, type TEXT
   );
   `,
+  // Fertilisation records were the one slice that named its field and nothing
+  // else. A record is given the id of the field it names when exactly one field
+  // has that name; where none or several do there is no telling which was
+  // meant, and it stays empty rather than guessed.
+  //
+  // A function because it can be asked to run twice (see `openDatabase`): the
+  // column may be there already, and so may ids, which are left alone. What a
+  // return to 1.0.0 wrote in between has none, and gets one here.
+  (db) => {
+    const columns = db.query("PRAGMA table_info(fertilizer_logs)").all() as { name: string }[];
+    if (!columns.some((column) => column.name === "field_id")) {
+      db.run("ALTER TABLE fertilizer_logs ADD COLUMN field_id TEXT NOT NULL DEFAULT ''");
+    }
+    db.run(`
+      UPDATE fertilizer_logs
+         SET field_id = (SELECT id FROM fields WHERE fields.name = fertilizer_logs.field_name)
+       WHERE field_id = ''
+         AND (SELECT COUNT(*) FROM fields WHERE fields.name = fertilizer_logs.field_name) = 1
+    `);
+  },
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -123,7 +144,7 @@ const SLICES = [
   {
     key: "fertilizerLogs",
     table: "fertilizer_logs",
-    properties: ["id", "fieldName", "date", "type", "amount"],
+    properties: ["id", "fieldId", "fieldName", "date", "type", "amount"],
   } satisfies Slice<"fertilizerLogs">,
   {
     key: "protectionLogs",

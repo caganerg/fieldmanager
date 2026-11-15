@@ -1,0 +1,56 @@
+{
+  "function": "fertilizerLogsForField",
+  "$comment": "Which fertilisation records belong to a field. A record used to name its field and nothing else, so a rename orphaned it and two fields of one name shared their records. It now carries the field's id, and the name is only what it falls back to when it has none: a record written before the id existed, which the migration could not attribute.",
+  "cases": [
+    {
+      "name": "a record follows its field through a rename",
+      "input": {
+        "field": { "id": "fld-1", "name": "Yeni Ad" },
+        "logs": [
+          { "id": "fert-1", "fieldId": "fld-1", "fieldName": "Eski Ad", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" },
+          { "id": "fert-2", "fieldId": "fld-1", "fieldName": "Yeni Ad", "date": "2026-04-01", "type": "Üre (%46 N)", "amount": "15 kg/da" }
+        ]
+      },
+      "expected": [
+        { "id": "fert-1", "fieldId": "fld-1", "fieldName": "Eski Ad", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" },
+        { "id": "fert-2", "fieldId": "fld-1", "fieldName": "Yeni Ad", "date": "2026-04-01", "type": "Üre (%46 N)", "amount": "15 kg/da" }
+      ]
+    },
+    {
+      "name": "a field that takes over a name does not take over the records",
+      "input": {
+        "field": { "id": "fld-2", "name": "Eski Ad" },
+        "logs": [
+          { "id": "fert-1", "fieldId": "fld-1", "fieldName": "Eski Ad", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "two fields of one name keep their own records",
+      "input": {
+        "field": { "id": "fld-3", "name": "İkiz" },
+        "logs": [
+          { "id": "fert-3", "fieldId": "fld-3", "fieldName": "İkiz", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" },
+          { "id": "fert-4", "fieldId": "fld-4", "fieldName": "İkiz", "date": "2026-03-02", "type": "20-20-0", "amount": "30 kg/da" }
+        ]
+      },
+      "expected": [
+        { "id": "fert-3", "fieldId": "fld-3", "fieldName": "İkiz", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" }
+      ]
+    },
+    {
+      "name": "a record with no id is still found by the name it was written under",
+      "input": {
+        "field": { "id": "fld-1", "name": "Dere Kenarı" },
+        "logs": [
+          { "id": "fert-5", "fieldId": "", "fieldName": "Dere Kenarı", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" },
+          { "id": "fert-6", "fieldId": "", "fieldName": "Başka Tarla", "date": "2026-03-02", "type": "20-20-0", "amount": "30 kg/da" }
+        ]
+      },
+      "expected": [
+        { "id": "fert-5", "fieldId": "", "fieldName": "Dere Kenarı", "date": "2026-03-01", "type": "20-20-0", "amount": "25 kg/da" }
+      ]
+    }
+  ]
+}

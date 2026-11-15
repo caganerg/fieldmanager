@@ -35,7 +35,14 @@ const connections: Map<string, Database> = ((
   globalThis as { __fieldManagerDatabases?: Map<string, Database> }
 ).__fieldManagerDatabases ??= new Map());
 
-function connect(file: string, migrations: readonly string[]): Database {
+/**
+ * One step of a schema. SQL where SQL is enough; a function where the step has
+ * to look before it acts, because SQLite cannot add a column only if it is
+ * missing.
+ */
+export type Migration = string | ((db: Database) => void);
+
+function connect(file: string, migrations: readonly Migration[]): Database {
   mkdirSync(path.dirname(file), { recursive: true });
   // Created here rather than by SQLite, which would leave it world-readable
   // until a chmod caught up. The -wal and -shm files take their mode from it.
@@ -51,9 +58,15 @@ function connect(file: string, migrations: readonly string[]): Database {
     user_version: number;
   };
   db.transaction(() => {
-    migrations.slice(applied).forEach((sql) => db.run(sql));
+    for (const migration of migrations.slice(applied)) {
+      if (typeof migration === "string") db.run(migration);
+      else migration(db);
+    }
+    // Only ever forwards. A file that a later version has taken further must not
+    // be marked as older by this one: the later version would then run its
+    // migrations again on a file that already has them.
     // PRAGMA takes no bound parameters; the value is an array length.
-    db.run(`PRAGMA user_version = ${migrations.length}`);
+    if (applied < migrations.length) db.run(`PRAGMA user_version = ${migrations.length}`);
   }).immediate();
 
   return db;
@@ -62,13 +75,17 @@ function connect(file: string, migrations: readonly string[]): Database {
 /**
  * The database in `fileName`, created and migrated on first use.
  *
- * `migrations` is append-only: a statement's index is the schema version it
- * moves the file to, and `PRAGMA user_version` records how far a file has got.
+ * `migrations` is append-only: a step's index is the schema version it moves the
+ * file to, and `PRAGMA user_version` records how far a file has got. Versions
+ * up to 1.0.0 set that number to their own count whatever it was, so a step
+ * added after them can be asked to run twice — on a file that went back to such
+ * a version and forward again — and has to leave a file it has already changed
+ * as it is.
  *
  * Opened on the first request rather than on import, because `next build`
  * imports every route to learn about it and must not create files.
  */
-export function openDatabase(fileName: string, migrations: readonly string[]): Database {
+export function openDatabase(fileName: string, migrations: readonly Migration[]): Database {
   const file = path.join(dataDir(), fileName);
   const open = connections.get(file);
   if (open) return open;

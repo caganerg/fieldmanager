@@ -100,10 +100,18 @@
         "fertilizerLogs": [
           {
             "id": "fert-1",
+            "fieldId": "fld-1",
             "fieldName": "145 Ada 2 Parsel",
             "date": "2026-03-01",
             "type": "20-20-0",
             "amount": "25 kg/da"
+          },
+          {
+            "id": "fert-2",
+            "fieldName": "Dere Kenarı",
+            "date": "2026-03-05",
+            "type": "Üre (%46 N)",
+            "amount": "15 kg/da"
           }
         ],
         "protectionLogs": [
@@ -241,10 +249,19 @@
         "fertilizerLogs": [
           {
             "id": "fert-1",
+            "fieldId": "fld-1",
             "fieldName": "145 Ada 2 Parsel",
             "date": "2026-03-01",
             "type": "20-20-0",
             "amount": "25 kg/da"
+          },
+          {
+            "id": "fert-2",
+            "fieldId": "",
+            "fieldName": "Dere Kenarı",
+            "date": "2026-03-05",
+            "type": "Üre (%46 N)",
+            "amount": "15 kg/da"
           }
         ],
         "protectionLogs": [
@@ -514,6 +531,7 @@
         "fertilizerLogs": [
           {
             "id": "fert-x",
+            "fieldId": "",
             "fieldName": "",
             "date": "",
             "type": "",

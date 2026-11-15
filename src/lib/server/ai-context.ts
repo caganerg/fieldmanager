@@ -14,7 +14,12 @@ import {
 } from "@/lib/protection";
 import { readDocument } from "@/lib/server/data-store";
 import type { AssistantTopic } from "@/lib/ai";
-import type { FertilizerLog, StoredDocument, StoredField } from "@/lib/field-data";
+import {
+  fertilizerLogsForField,
+  type FertilizerLog,
+  type StoredDocument,
+  type StoredField,
+} from "@/lib/field-data";
 
 /**
  * What the model is allowed to see, and how it reads.
@@ -100,9 +105,14 @@ function describeProtectionLog(log: ProtectionLog): string {
   return log.notes ? `${line}\n  note: ${log.notes}` : line;
 }
 
-function describeFertilizerLog(log: FertilizerLog): string {
+/**
+ * `fieldName` is the name the field has now when the field still exists, and the
+ * one the record was written under when it does not. A record that kept an old
+ * name beside a scope that uses the new one reads as two fields.
+ */
+function describeFertilizerLog(log: FertilizerLog, fieldName: string): string {
   return `- ${log.date || "undated"}: ${log.type || "unspecified"}, ${log.amount || "amount not recorded"}${
-    log.fieldName ? ` — ${log.fieldName}` : ""
+    fieldName ? ` — ${fieldName}` : ""
   }`;
 }
 
@@ -111,16 +121,16 @@ function section(title: string, lines: string[], emptyNote: string): string {
 }
 
 /**
- * Fertilisation records are the one slice still keyed by field *name* rather
- * than by id, so a rename orphans them. Matching on the name is what the module
- * itself does when it writes them; when no field is selected the whole log is
- * used, which is also what the dialog shows.
+ * The field's own applications, or the whole log when no field is selected,
+ * which is also what the dialog shows. Which records are a field's own is
+ * `fertilizerLogsForField`'s to say.
  */
-function fertilizerLogsFor(document: StoredDocument, field: StoredField | undefined) {
-  const logs = field
-    ? document.fertilizerLogs.filter((log) => log.fieldName === field.name)
-    : document.fertilizerLogs;
-  return logs.slice(0, MAX_FERTILIZER_LOGS);
+function fertilizerLogsFor(document: StoredDocument, field: StoredField | undefined): string[] {
+  const names = new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+  const logs = field ? fertilizerLogsForField(document.fertilizerLogs, field) : document.fertilizerLogs;
+  return logs
+    .slice(0, MAX_FERTILIZER_LOGS)
+    .map((log) => describeFertilizerLog(log, names.get(log.fieldId) ?? log.fieldName));
 }
 
 function analysesFor(document: StoredDocument, field: StoredField | undefined): SoilAnalysis[] {
@@ -215,7 +225,7 @@ export async function buildSystemPrompt(
     records.push(
       section(
         "FERTILIZATION APPLIED (most recent first)",
-        fertilizerLogsFor(document, field).map(describeFertilizerLog),
+        fertilizerLogsFor(document, field),
         "No fertilization has been recorded for this scope."
       )
     );

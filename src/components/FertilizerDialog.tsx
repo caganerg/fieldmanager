@@ -67,6 +67,10 @@ export default function FertilizerDialog({
 
   const hasFields = fields.length > 0;
 
+  // A record is listed under the name its field has now. The name it was
+  // written under is what is left to show once the field is gone.
+  const fieldNames = useMemo(() => new Map(fields.map((field) => [field.id, field.name])), [fields]);
+
   // Point the form at whatever field is selected now. It used to keep the id
   // captured when the tool bar first mounted, so opening the dialog after
   // picking a different field still showed the old one.
@@ -93,6 +97,7 @@ export default function FertilizerDialog({
     setFertilizerLogs((prev) => [
       {
         id: createId(),
+        fieldId: field.id,
         fieldName: field.name,
         date: draft.date,
         type: draft.type,
@@ -303,7 +308,7 @@ export default function FertilizerDialog({
                   >
                     <div className="min-w-0">
                       <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                        {log.fieldName}
+                        {fieldNames.get(log.fieldId) ?? log.fieldName}
                       </span>
                       <span className="text-zinc-400 ml-2">({log.type})</span>
                     </div>
