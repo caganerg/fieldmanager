@@ -25,6 +25,7 @@ import {
   measuredKeys,
 } from "@/lib/soil";
 import { formatDay } from "@/lib/utils";
+import { todayIso } from "@/lib/records";
 import { FERTILIZER_PRESETS, fertilizerTypeKey } from "@/lib/field-data";
 import FertilizerTypesSection from "@/components/FertilizerTypesSection";
 
@@ -61,7 +62,7 @@ export default function FertilizerDialog({
     type: FERTILIZER_PRESETS[0],
     customType: "",
     amount: "15",
-    date: new Date().toISOString().split("T")[0],
+    date: todayIso(),
   });
 
   const hasFields = fields.length > 0;

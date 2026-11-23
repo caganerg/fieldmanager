@@ -30,12 +30,11 @@ import {
   formatWater,
   methodLabel,
   summarizeField,
-  todayIso,
   upcomingPlans,
   type IrrigationDraft,
   type IrrigationMethod,
 } from "@/lib/irrigation";
-import { draftNumber } from "@/lib/records";
+import { draftNumber, todayIso } from "@/lib/records";
 import { formatDay } from "@/lib/utils";
 
 // Offsets for the "next irrigation" shortcuts: roughly the intervals a drip or

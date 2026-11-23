@@ -1,4 +1,4 @@
-import { compareDays, isoDay, readText, sanitizeRecords } from "@/lib/records";
+import { compareDays, isoDay, readText, sanitizeRecords, todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -182,7 +182,7 @@ export type ProtectionDraft = Omit<ProtectionLog, "id" | "fieldName">;
 export function createDraft(fieldId: string): ProtectionDraft {
   return {
     fieldId,
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIso(),
     status: "applied",
     method: "chemical",
     agent: "",

@@ -1,4 +1,4 @@
-import { compareDays, readText, sanitizeRecords } from "@/lib/records";
+import { compareDays, readText, sanitizeRecords, todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 import soilTable from "../../shared/soil-parameters.json";
 
@@ -198,7 +198,7 @@ export type SoilDraft = Omit<SoilAnalysis, "id" | "fieldName">;
 export function createDraft(fieldId: string): SoilDraft {
   return {
     fieldId,
-    sampleDate: new Date().toISOString().split("T")[0],
+    sampleDate: todayIso(),
     depth: "0-30",
     lab: "",
     ...EMPTY_FIELDS,

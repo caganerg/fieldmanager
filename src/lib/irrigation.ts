@@ -1,4 +1,4 @@
-import { compareDays, isoDay, oneOf, quantity, readText, sanitizeRecords } from "@/lib/records";
+import { compareDays, isoDay, oneOf, quantity, readText, sanitizeRecords, todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -51,20 +51,6 @@ export function sanitizeIrrigationLogs(value: unknown): IrrigationLog[] {
 
 export function methodLabel(method: IrrigationMethod): string {
   return t.irrigation.methods[method];
-}
-
-/**
- * Local calendar day. `toISOString` alone would answer with the UTC day, which
- * is the wrong one for part of every evening east of Greenwich — and "today"
- * has to mean the farmer's today.
- */
-export function toIsoDay(date: Date): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-export function todayIso(): string {
-  return toIsoDay(new Date());
 }
 
 export function addDays(dayIso: string, days: number): string {

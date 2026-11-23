@@ -71,6 +71,20 @@ export function sanitizeRecords<T>(
 }
 
 /**
+ * Local calendar day. `toISOString` alone would answer with the UTC day, which
+ * is the wrong one for part of every evening east of Greenwich — and "today"
+ * has to mean the farmer's today.
+ */
+export function toIsoDay(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+export function todayIso(): string {
+  return toIsoDay(new Date());
+}
+
+/**
  * Orders two days, newest or soonest first. A day that cannot be read goes to
  * the bottom either way, since a record without a date is the least useful one
  * to see first.

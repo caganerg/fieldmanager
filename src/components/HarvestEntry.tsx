@@ -5,7 +5,7 @@ import { Maximize2, Plus } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { getPolygonArea } from "@/lib/geo";
-import { formatDecares, todayIso } from "@/lib/irrigation";
+import { formatDecares } from "@/lib/irrigation";
 import {
   HARVEST_ENTRY_MODES,
   formatWeight,
@@ -14,7 +14,7 @@ import {
   yieldPerDecare,
   type HarvestDraft,
 } from "@/lib/harvest";
-import { draftNumber } from "@/lib/records";
+import { draftNumber, todayIso } from "@/lib/records";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
 import { Button } from "@/components/ui/button";
