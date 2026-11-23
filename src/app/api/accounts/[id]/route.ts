@@ -9,11 +9,9 @@ import {
   type AccountRole,
 } from "@/lib/auth";
 import { deleteAccount, updateAccount, type UpdateAccountInput } from "@/lib/server/auth-store";
-import { requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
+import { noStoreJson, requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
-
-const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -119,7 +117,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   try {
     const result = await updateAccount(id, update);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json({ account: result.value }, { headers: NO_STORE });
+    return noStoreJson({ account: result.value });
   } catch (error) {
     return storeFailure(error);
   }
@@ -137,7 +135,7 @@ export async function DELETE(request: NextRequest, context: Context) {
   try {
     const result = await deleteAccount(id);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json({ ok: true }, { headers: NO_STORE });
+    return noStoreJson({ ok: true });
   } catch (error) {
     return storeFailure(error);
   }

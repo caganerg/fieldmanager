@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { normalizeUsername } from "@/lib/auth";
+import { normalizeUsername, toSessionUser } from "@/lib/auth";
 import { authenticate, createSession } from "@/lib/server/auth-store";
 import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
-import { sessionUser, setSessionCookie, storeFailure } from "@/lib/server/session";
+import { noStoreJson, setSessionCookie, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
@@ -48,10 +48,7 @@ export async function POST(request: NextRequest) {
     attempts.clear(key);
     const session = await createSession(account.id);
     return setSessionCookie(
-      NextResponse.json(
-        { user: sessionUser(account) },
-        { headers: { "Cache-Control": "no-store" } }
-      ),
+      noStoreJson({ user: toSessionUser(account) }),
       request,
       session.token,
       session.expiresAt

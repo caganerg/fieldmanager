@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import type { AiModelGroup } from "@/lib/ai";
 import {
@@ -8,7 +8,7 @@ import {
   readBackends,
 } from "@/lib/server/ai-providers";
 import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
-import { requireAdmin } from "@/lib/server/session";
+import { noStoreJson, requireAdmin } from "@/lib/server/session";
 
 /**
  * The models each configured provider offers, for the administrator's menu.
@@ -45,5 +45,5 @@ export async function GET(request: NextRequest) {
     })
   );
 
-  return NextResponse.json({ groups }, { headers: { "Cache-Control": "no-store" } });
+  return noStoreJson({ groups });
 }

@@ -13,7 +13,7 @@ import {
   readJsonBody,
   tooManyRequests,
 } from "@/lib/server/rate-limit";
-import { requireAccount, requireEditor } from "@/lib/server/session";
+import { noStoreJson, requireAccount, requireEditor } from "@/lib/server/session";
 
 // Reads and writes the file on every request, so it must never be prerendered
 // or cached.
@@ -51,10 +51,7 @@ export async function GET(request: NextRequest) {
       return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
     }
 
-    const document = await readDocument();
-    return NextResponse.json(document, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return noStoreJson(await readDocument());
   } catch (error) {
     return failure(error, `Veri dosyası okunamadı: ${dataFileLocation()}`);
   }
@@ -85,14 +82,9 @@ export async function PUT(request: NextRequest) {
     if (!result.ok) {
       // Somebody else wrote first. Hand back the current document so the client
       // can adopt it instead of overwriting work it never saw.
-      return NextResponse.json(result.document, {
-        status: 409,
-        headers: { "Cache-Control": "no-store" },
-      });
+      return noStoreJson(result.document, 409);
     }
-    return NextResponse.json(result.document, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return noStoreJson(result.document);
   } catch (error) {
     // The request's fault, not the store's: a slice was left out, and writing
     // it would have erased that slice. Nothing was written.

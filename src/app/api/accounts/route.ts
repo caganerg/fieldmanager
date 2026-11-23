@@ -9,11 +9,9 @@ import {
   type AccountRole,
 } from "@/lib/auth";
 import { createAccount, listAccounts } from "@/lib/server/auth-store";
-import { requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
+import { noStoreJson, requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
-
-const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /**
  * The people in this workspace: the team panel on the map and the Users page
@@ -28,7 +26,7 @@ export async function GET(request: NextRequest) {
   if ("response" in auth) return auth.response;
   try {
     const accounts = await listAccounts(auth.account.role === "admin");
-    return NextResponse.json({ accounts }, { headers: NO_STORE });
+    return noStoreJson({ accounts });
   } catch (error) {
     return storeFailure(error);
   }
@@ -84,7 +82,7 @@ export async function POST(request: NextRequest) {
       password,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json({ account: result.value }, { status: 201, headers: NO_STORE });
+    return noStoreJson({ account: result.value }, 201);
   } catch (error) {
     return storeFailure(error);
   }

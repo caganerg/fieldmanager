@@ -233,7 +233,8 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
   return expected.length === derived.length && timingSafeEqual(expected, derived);
 }
 
-function hashToken(token: string): string {
+/** What a session token is stored as, so the file cannot be replayed. */
+export function sessionTokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -337,6 +338,12 @@ const ONLY_ADMIN = {
   status: 409,
 };
 
+const NO_SUCH_ACCOUNT = {
+  ok: false as const,
+  error: "Böyle bir hesap yok.",
+  status: 404,
+};
+
 const USERNAME_TAKEN = {
   ok: false as const,
   error: "Bu kullanıcı adı alınmış.",
@@ -393,7 +400,7 @@ export async function updateAccount(
   return database()
     .transaction((): StoreResult<PublicAccount> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
+      if (!account) return NO_SUCH_ACCOUNT;
 
       if (input.role && input.role !== account.role && account.role === "admin") {
         // Demoting the last administrator would lock everybody out of account
@@ -448,7 +455,7 @@ export async function deleteAccount(id: string): Promise<StoreResult<true>> {
   return database()
     .transaction((): StoreResult<true> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
+      if (!account) return NO_SUCH_ACCOUNT;
       if (account.role === "admin" && adminCount() <= 1) return ONLY_ADMIN;
       // Its sessions go with it: the foreign key cascades.
       database().query("DELETE FROM accounts WHERE id = ?").run(id);
@@ -468,7 +475,7 @@ export async function changeOwnPassword(
   keepTokenHash: string | null
 ): Promise<StoreResult<PublicAccount>> {
   const before = findAccount(id);
-  if (!before) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
+  if (!before) return NO_SUCH_ACCOUNT;
   const wrongPassword = {
     ok: false as const,
     error: "Mevcut parola hatalı.",
@@ -480,7 +487,7 @@ export async function changeOwnPassword(
   return database()
     .transaction((): StoreResult<PublicAccount> => {
       const account = findAccount(id);
-      if (!account) return { ok: false, error: "Böyle bir hesap yok.", status: 404 };
+      if (!account) return NO_SUCH_ACCOUNT;
       // The hash that was verified above may have been replaced while the new
       // one was being computed, and the password given is then not current.
       if (account.passwordHash !== before.passwordHash) return wrongPassword;
@@ -537,7 +544,7 @@ export async function createSession(accountId: string): Promise<IssuedSession> {
     db.query("DELETE FROM sessions WHERE expires_at <= ?").run(now.getTime());
     db.query(
       "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
-    ).run(hashToken(token), accountId, now.toISOString(), expiresAt.getTime());
+    ).run(sessionTokenHash(token), accountId, now.toISOString(), expiresAt.getTime());
     db.query("UPDATE accounts SET last_login_at = ? WHERE id = ?").run(now.toISOString(), accountId);
   }).immediate();
 
@@ -555,17 +562,13 @@ export async function accountForToken(token: string): Promise<PublicAccount | nu
        WHERE sessions.token_hash = ? AND sessions.expires_at > ?
          AND accounts.password_hash <> ''`
     )
-    .get(hashToken(token), Date.now()) as AccountRow | null;
+    .get(sessionTokenHash(token), Date.now()) as AccountRow | null;
   return row ? toPublicAccount(toAccount(row), true) : null;
 }
 
 export async function destroySession(token: string): Promise<void> {
   if (!token) return;
-  database().query("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
-}
-
-export function sessionTokenHash(token: string): string {
-  return hashToken(token);
+  database().query("DELETE FROM sessions WHERE token_hash = ?").run(sessionTokenHash(token));
 }
 
 /** Where the accounts are being kept, for start-up logging and error messages. */

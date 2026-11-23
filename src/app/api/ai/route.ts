@@ -21,7 +21,7 @@ import {
   readJsonBody,
   tooManyRequests,
 } from "@/lib/server/rate-limit";
-import { requireAccount } from "@/lib/server/session";
+import { noStoreJson, requireAccount } from "@/lib/server/session";
 
 /**
  * The assistant endpoint.
@@ -108,16 +108,13 @@ export async function POST(request: NextRequest) {
       signal: request.signal,
     });
 
-    return NextResponse.json(
-      {
-        reply: answer.text,
-        provider: selection.provider,
-        model: selection.model,
-        effort: answer.effortIgnored ? "default" : selection.effort,
-        effortIgnored: answer.effortIgnored,
-      },
-      { headers: { "Cache-Control": "no-store" } }
-    );
+    return noStoreJson({
+      reply: answer.text,
+      provider: selection.provider,
+      model: selection.model,
+      effort: answer.effortIgnored ? "default" : selection.effort,
+      effortIgnored: answer.effortIgnored,
+    });
   } catch (error) {
     if (error instanceof AiProviderError) {
       // Nobody is listening for a cancelled question's answer; this is for the log.

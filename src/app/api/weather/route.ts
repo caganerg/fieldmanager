@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
-import { requireAccount } from "@/lib/server/session";
+import { noStoreJson, requireAccount } from "@/lib/server/session";
 
 interface ForecastItem {
   dt_txt: string;
@@ -119,19 +119,11 @@ export async function GET(request: NextRequest) {
 
     const dailyForecasts: ForecastItem[] = Array.from(byDate.values());
 
-    return NextResponse.json(
-      {
-        current: currentData,
-        forecast: dailyForecasts
-      },
-      {
-        // Not `public`: this is an answer to a signed-in account, and a proxy
-        // in front of the app that kept it would hand it to a guest. The
-        // upstream requests above are still cached for ten minutes, which is
-        // what spares the quota.
-        headers: { "Cache-Control": "no-store" }
-      }
-    );
+    // Not `public`: this is an answer to a signed-in account, and a proxy in
+    // front of the app that kept it would hand it to a guest. The upstream
+    // requests above are still cached for ten minutes, which is what spares
+    // the quota.
+    return noStoreJson({ current: currentData, forecast: dailyForecasts });
     
   } catch (error) {
     console.error("Weather API request failure:", error instanceof Error ? error.message : "Unknown error");

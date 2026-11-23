@@ -1,18 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
+import { toSessionUser } from "@/lib/auth";
 import { ensureReady } from "@/lib/server/auth-store";
 import {
   accountFromRequest,
   clearSessionCookie,
   destroyCurrentSession,
-  sessionUser,
+  noStoreJson,
   storeFailure,
 } from "@/lib/server/session";
 
 // Reads the account file on every request; never prerender or cache it.
 export const dynamic = "force-dynamic";
-
-const NO_STORE = { "Cache-Control": "no-store" } as const;
 
 /**
  * Who this browser is. A visitor with no cookie is not an error — it is the
@@ -25,10 +24,7 @@ export async function GET(request: NextRequest) {
     // to sign in; the very first page load creates the account database.
     await ensureReady();
     const account = await accountFromRequest(request);
-    return NextResponse.json(
-      { user: account ? sessionUser(account) : null },
-      { headers: NO_STORE }
-    );
+    return noStoreJson({ user: account ? toSessionUser(account) : null });
   } catch (error) {
     return storeFailure(error);
   }
@@ -41,8 +37,5 @@ export async function DELETE(request: NextRequest) {
   await destroyCurrentSession(request).catch((error) =>
     console.error("Could not clear the session record:", error)
   );
-  return clearSessionCookie(
-    NextResponse.json({ user: null }, { headers: NO_STORE }),
-    request
-  );
+  return clearSessionCookie(noStoreJson({ user: null }), request);
 }

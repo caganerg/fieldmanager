@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { roleCanEdit, toSessionUser, type PublicAccount, type SessionUser } from "@/lib/auth";
+import { roleCanEdit, type PublicAccount } from "@/lib/auth";
 import { accountForToken, authFileLocation, destroySession } from "@/lib/server/auth-store";
 
 /**
@@ -14,14 +14,14 @@ import { accountForToken, authFileLocation, destroySession } from "@/lib/server/
 
 export const SESSION_COOKIE = "fieldmanager_session";
 
-export async function accountFromRequest(request: NextRequest): Promise<PublicAccount | null> {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return accountForToken(token);
-}
-
 export function sessionTokenFromRequest(request: NextRequest): string {
   return request.cookies.get(SESSION_COOKIE)?.value || "";
+}
+
+export async function accountFromRequest(request: NextRequest): Promise<PublicAccount | null> {
+  const token = sessionTokenFromRequest(request);
+  if (!token) return null;
+  return accountForToken(token);
 }
 
 /**
@@ -35,42 +35,43 @@ function isSecureRequest(request: NextRequest): boolean {
   return request.nextUrl.protocol === "https:";
 }
 
+/** What setting and clearing the cookie have in common. */
+function cookieFor(request: NextRequest, value: string) {
+  return {
+    name: SESSION_COOKIE,
+    value,
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: isSecureRequest(request),
+    path: "/",
+  };
+}
+
 export function setSessionCookie(
   response: NextResponse,
   request: NextRequest,
   token: string,
   expires: Date
 ): NextResponse {
-  response.cookies.set({
-    name: SESSION_COOKIE,
-    value: token,
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isSecureRequest(request),
-    path: "/",
-    expires,
-  });
+  response.cookies.set({ ...cookieFor(request, token), expires });
   return response;
 }
 
 export function clearSessionCookie(response: NextResponse, request: NextRequest): NextResponse {
-  response.cookies.set({
-    name: SESSION_COOKIE,
-    value: "",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isSecureRequest(request),
-    path: "/",
-    maxAge: 0,
-  });
+  response.cookies.set({ ...cookieFor(request, ""), maxAge: 0 });
   return response;
 }
 
+/**
+ * A JSON answer no cache may keep. Everything behind a session is somebody's,
+ * and a proxy that kept it could hand it to a visitor who has not signed in.
+ */
+export function noStoreJson(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
 export function unauthorized(): NextResponse {
-  return NextResponse.json({ error: "Devam etmek için giriş yapın." }, {
-    status: 401,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return noStoreJson({ error: "Devam etmek için giriş yapın." }, 401);
 }
 
 /**
@@ -84,17 +85,11 @@ export function storeFailure(error: unknown): NextResponse {
       ? error.message
       : `Hesap dosyası okunamadı: ${authFileLocation()}`;
   console.error("Account store failure:", message);
-  return NextResponse.json({ error: message }, {
-    status: 500,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return noStoreJson({ error: message }, 500);
 }
 
 export function forbidden(message = "Bu hesabın bunu yapma yetkisi yok."): NextResponse {
-  return NextResponse.json({ error: message }, {
-    status: 403,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return noStoreJson({ error: message }, 403);
 }
 
 /**
@@ -141,10 +136,6 @@ export async function requireAdmin(
     return { response: forbidden(message) };
   }
   return result;
-}
-
-export function sessionUser(account: PublicAccount): SessionUser {
-  return toSessionUser(account);
 }
 
 /** Drops the session record this request's cookie points at, if any. */

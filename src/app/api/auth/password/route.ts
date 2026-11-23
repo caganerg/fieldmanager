@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { validatePassword } from "@/lib/auth";
+import { toSessionUser, validatePassword } from "@/lib/auth";
 import { changeOwnPassword, sessionTokenHash } from "@/lib/server/auth-store";
 import {
+  noStoreJson,
   requireAccount,
   sessionTokenFromRequest,
-  sessionUser,
   storeFailure,
 } from "@/lib/server/session";
 
@@ -51,10 +51,7 @@ export async function POST(request: NextRequest) {
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
-    return NextResponse.json(
-      { user: sessionUser(result.value) },
-      { headers: { "Cache-Control": "no-store" } }
-    );
+    return noStoreJson({ user: toSessionUser(result.value) });
   } catch (error) {
     return storeFailure(error);
   }
