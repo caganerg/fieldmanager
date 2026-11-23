@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { normalizeUsername, toSessionUser } from "@/lib/auth";
 import { authenticate, createSession } from "@/lib/server/auth-store";
-import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
+import { clientKey, createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, setSessionCookie, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
+
+// A username and a password; the password rule stops at 200 characters.
+const MAX_BODY_BYTES = 16 * 1024;
 
 /**
  * Sign-in attempts are throttled per client address. Password checking is
@@ -20,12 +23,9 @@ export async function POST(request: NextRequest) {
     return tooManyRequests("Çok fazla giriş denemesi. Birkaç dakika sonra yeniden deneyin.", 300);
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
-  }
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body;
 
   const source = body as { username?: unknown; password?: unknown } | null;
   const username = normalizeUsername(source?.username);

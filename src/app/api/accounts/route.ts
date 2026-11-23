@@ -9,9 +9,14 @@ import {
   type AccountRole,
 } from "@/lib/auth";
 import { createAccount, listAccounts } from "@/lib/server/auth-store";
+import { readJsonBody } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
+
+// A person with every one of two thousand fields assigned is about 140 KiB;
+// nothing a form sends comes near this.
+const MAX_BODY_BYTES = 256 * 1024;
 
 /**
  * The people in this workspace: the team panel on the map and the Users page
@@ -47,12 +52,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin(request);
   if ("response" in auth) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
-  }
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body;
 
   const source = body as Record<string, unknown> | null;
   const name = typeof source?.name === "string" ? source.name.trim() : "";

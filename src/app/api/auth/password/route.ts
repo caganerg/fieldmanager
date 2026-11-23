@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { toSessionUser, validatePassword } from "@/lib/auth";
 import { changeOwnPassword, sessionTokenHash } from "@/lib/server/auth-store";
+import { readJsonBody } from "@/lib/server/rate-limit";
 import {
   noStoreJson,
   requireAccount,
@@ -11,6 +12,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
+// Two passwords; the password rule stops at 200 characters.
+const MAX_BODY_BYTES = 16 * 1024;
+
 /**
  * Changes the signed-in account's own password. Resetting somebody else's is a
  * different thing with different rules, and lives in `/api/accounts/[id]`.
@@ -19,12 +23,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
-  }
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body;
 
   const source = body as { currentPassword?: unknown; newPassword?: unknown } | null;
   const currentPassword =

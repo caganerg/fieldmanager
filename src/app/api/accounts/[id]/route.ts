@@ -9,9 +9,13 @@ import {
   type AccountRole,
 } from "@/lib/auth";
 import { deleteAccount, updateAccount, type UpdateAccountInput } from "@/lib/server/auth-store";
+import { readJsonBody } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount, requireAdmin, storeFailure } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
+
+// The same ceiling as creating a person, for the same field list.
+const MAX_BODY_BYTES = 256 * 1024;
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -37,12 +41,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "İstek gövdesi geçerli JSON değil." }, { status: 400 });
-  }
+  const parsed = await readJsonBody(request, MAX_BODY_BYTES);
+  if ("response" in parsed) return parsed.response;
+  const body = parsed.body;
 
   const source = body as Record<string, unknown> | null;
   const update: UpdateAccountInput = {};
