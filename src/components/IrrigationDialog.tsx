@@ -22,7 +22,6 @@ import {
   addDays,
   appliedDepthMm,
   createDraft,
-  draftNumber,
   dueBadgeClass,
   dueStatus,
   formatArea,
@@ -35,6 +34,7 @@ import {
   type IrrigationDraft,
   type IrrigationMethod,
 } from "@/lib/irrigation";
+import { draftNumber } from "@/lib/records";
 import { formatDay } from "@/lib/utils";
 
 const SELECT_CLASS =

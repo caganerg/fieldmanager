@@ -1,6 +1,7 @@
 import { sanitizeHarvestLogs, type HarvestLog } from "@/lib/harvest";
 import { sanitizeIrrigationLogs, type IrrigationLog } from "@/lib/irrigation";
 import { sanitizeProtectionLogs, type ProtectionLog } from "@/lib/protection";
+import { MAX_ID, asRecord, oneOf, readText, sanitizeRecords } from "@/lib/records";
 import { sanitizeAnalyses, type SoilAnalysis } from "@/lib/soil";
 import {
   ACTIVITY_LIMIT,
@@ -26,7 +27,6 @@ export const DATA_VERSION = 1;
 // filling the disk on a server that has no authentication in front of it.
 const MAX_TEXT = 200;
 const MAX_NAME = 128;
-const MAX_ID = 64;
 const LIMITS = {
   fields: 2000,
   groups: 500,
@@ -134,19 +134,9 @@ export function emptyData(): FieldData {
   };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function text(value: unknown, max = MAX_TEXT): string {
-  return typeof value === "string" ? value.slice(0, max) : "";
-}
-
 /** Optional strings collapse to `undefined` so they stay out of the JSON. */
-function optionalText(value: unknown, max = MAX_TEXT): string | undefined {
-  const result = text(value, max);
+function optionalText(value: unknown, max: number): string | undefined {
+  const result = readText(value, max);
   return result === "" ? undefined : result;
 }
 
@@ -172,64 +162,49 @@ function sanitizeCoordinates(value: unknown): [number, number][] {
 }
 
 export function sanitizeFields(value: unknown): StoredField[] {
-  if (!Array.isArray(value)) return [];
-  const result: StoredField[] = [];
-  for (const entry of value.slice(0, LIMITS.fields)) {
-    const source = asRecord(entry);
-    if (!source || typeof source.id !== "string" || source.id === "") continue;
-    const coordinates = sanitizeCoordinates(source.coordinates);
-    // Fewer than three corners is not a polygon; the map cannot draw it and the
-    // area calculation would return zero, so the record is worse than useless.
-    if (coordinates.length < 3) continue;
-    result.push({
-      id: source.id.slice(0, MAX_ID),
-      name: text(source.name, MAX_NAME),
-      coordinates,
-      cropType: optionalText(source.cropType, MAX_NAME),
-      plantDate: optionalDate(source.plantDate),
-      harvestDate: optionalDate(source.harvestDate),
-      groupId: optionalText(source.groupId, MAX_ID),
-      color: optionalText(source.color, 32),
-    });
-  }
-  return result;
+  return sanitizeRecords(
+    value,
+    (source, id) => {
+      const coordinates = sanitizeCoordinates(source.coordinates);
+      // Fewer than three corners is not a polygon; the map cannot draw it and the
+      // area calculation would return zero, so the record is worse than useless.
+      if (coordinates.length < 3) return null;
+      return {
+        id,
+        name: readText(source.name, MAX_NAME),
+        coordinates,
+        cropType: optionalText(source.cropType, MAX_NAME),
+        plantDate: optionalDate(source.plantDate),
+        harvestDate: optionalDate(source.harvestDate),
+        groupId: optionalText(source.groupId, MAX_ID),
+        color: optionalText(source.color, 32),
+      };
+    },
+    LIMITS.fields
+  );
 }
 
 export function sanitizeGroups(value: unknown): StoredGroup[] {
-  if (!Array.isArray(value)) return [];
-  const result: StoredGroup[] = [];
-  for (const entry of value.slice(0, LIMITS.groups)) {
-    const source = asRecord(entry);
-    if (!source || typeof source.id !== "string" || source.id === "") continue;
-    result.push({ id: source.id.slice(0, MAX_ID), name: text(source.name, MAX_NAME) });
-  }
-  return result;
-}
-
-function sanitizeLogs<T extends { id: string }>(
-  value: unknown,
-  limit: number,
-  build: (source: Record<string, unknown>, id: string) => T
-): T[] {
-  if (!Array.isArray(value)) return [];
-  const result: T[] = [];
-  for (const entry of value.slice(0, limit)) {
-    const source = asRecord(entry);
-    if (!source || typeof source.id !== "string" || source.id === "") continue;
-    result.push(build(source, source.id.slice(0, MAX_ID)));
-  }
-  return result;
+  return sanitizeRecords(
+    value,
+    (source, id) => ({ id, name: readText(source.name, MAX_NAME) }),
+    LIMITS.groups
+  );
 }
 
 export function sanitizeFertilizerLogs(value: unknown): FertilizerLog[] {
-  return sanitizeLogs<FertilizerLog>(value, LIMITS.fertilizerLogs, (source, id) => ({
-    id,
-    fieldId: text(source.fieldId, MAX_ID),
-    fieldName: text(source.fieldName, MAX_NAME),
-    date: text(source.date, 32),
-    type: text(source.type, MAX_NAME),
-    amount: text(source.amount, 32),
-  }));
+  return sanitizeRecords(
+    value,
+    (source, id) => ({
+      id,
+      fieldId: readText(source.fieldId, MAX_ID),
+      fieldName: readText(source.fieldName, MAX_NAME),
+      date: readText(source.date, 32),
+      type: readText(source.type, MAX_NAME),
+      amount: readText(source.amount, 32),
+    }),
+    LIMITS.fertilizerLogs
+  );
 }
 
 /**
@@ -239,19 +214,18 @@ export function sanitizeFertilizerLogs(value: unknown): FertilizerLog[] {
  * one product's records under two names. Names are stored trimmed.
  */
 export function sanitizeFertilizerTypes(value: unknown): FertilizerType[] {
-  if (!Array.isArray(value)) return [];
   const seen = new Set(FERTILIZER_PRESETS.map(fertilizerTypeKey));
-  const result: FertilizerType[] = [];
-  for (const entry of value.slice(0, LIMITS.fertilizerTypes)) {
-    const source = asRecord(entry);
-    if (!source || typeof source.id !== "string" || source.id === "") continue;
-    const name = text(source.name, MAX_NAME).trim().replace(/\s+/g, " ");
-    const key = fertilizerTypeKey(name);
-    if (key === "" || seen.has(key)) continue;
-    seen.add(key);
-    result.push({ id: source.id.slice(0, MAX_ID), name });
-  }
-  return result;
+  return sanitizeRecords(
+    value,
+    (source, id) => {
+      const name = readText(source.name, MAX_NAME).trim().replace(/\s+/g, " ");
+      const key = fertilizerTypeKey(name);
+      if (key === "" || seen.has(key)) return null;
+      seen.add(key);
+      return { id, name };
+    },
+    LIMITS.fertilizerTypes
+  );
 }
 
 /**
@@ -272,33 +246,21 @@ export function fertilizerLogsForField(
   );
 }
 
-/**
- * Constrains a stored string to a known set. The fallback is explicit on
- * purpose: an unrecognised role must land on the least privileged option, not
- * on whichever one happens to be listed first.
- */
-function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return typeof value === "string" && (options as readonly string[]).includes(value)
-    ? (value as T)
-    : fallback;
-}
-
 export function sanitizeActivities(value: unknown): ActivityItem[] {
-  if (!Array.isArray(value)) return [];
-  const result: ActivityItem[] = [];
-  for (const entry of value.slice(0, LIMITS.activities)) {
-    const source = asRecord(entry);
-    if (!source || typeof source.id !== "string" || source.id === "") continue;
-    const timestamp = Number(source.timestamp);
-    result.push({
-      id: source.id.slice(0, MAX_ID),
-      user: text(source.user, MAX_NAME),
-      action: text(source.action, MAX_TEXT),
-      timestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
-      type: oneOf<ActivityType>(source.type, ACTIVITY_TYPES, "default"),
-    });
-  }
-  return result;
+  return sanitizeRecords(
+    value,
+    (source, id) => {
+      const timestamp = Number(source.timestamp);
+      return {
+        id,
+        user: readText(source.user, MAX_NAME),
+        action: readText(source.action, MAX_TEXT),
+        timestamp: Number.isFinite(timestamp) ? timestamp : Date.now(),
+        type: oneOf<ActivityType>(source.type, ACTIVITY_TYPES, "default"),
+      };
+    },
+    LIMITS.activities
+  );
 }
 
 /**

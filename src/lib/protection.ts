@@ -1,3 +1,4 @@
+import { compareDays, isoDay, readText, sanitizeRecords } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -65,18 +66,6 @@ export interface ProtectionLog {
 const MAX_TEXT = 200;
 const MAX_NAME = 128;
 
-function readString(value: unknown, max: number): string {
-  return typeof value === "string" ? value.slice(0, max) : "";
-}
-
-/** Keeps plain calendar days only; anything else becomes "no date". */
-function isoDay(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const day = value.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
-  return Number.isNaN(Date.parse(day)) ? "" : day;
-}
-
 /**
  * An unreadable method falls back to chemical. There is no neutral third state
  * to fall back to, and of the two that is both the commoner treatment and the
@@ -97,26 +86,18 @@ function normalizeStatus(value: unknown): ProtectionStatus {
 }
 
 export function sanitizeProtectionLogs(value: unknown): ProtectionLog[] {
-  if (!Array.isArray(value)) return [];
-  const result: ProtectionLog[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const source = entry as Record<string, unknown>;
-    if (typeof source.id !== "string" || source.id === "") continue;
-    result.push({
-      id: source.id.slice(0, 64),
-      fieldId: readString(source.fieldId, 64),
-      fieldName: readString(source.fieldName, MAX_NAME),
-      status: normalizeStatus(source.status),
-      date: isoDay(source.date),
-      method: normalizeMethod(source.method),
-      agent: readString(source.agent, MAX_NAME),
-      target: readString(source.target, MAX_NAME),
-      dose: readString(source.dose, 64),
-      notes: readString(source.notes, MAX_TEXT),
-    });
-  }
-  return result;
+  return sanitizeRecords(value, (source, id) => ({
+    id,
+    fieldId: readText(source.fieldId, 64),
+    fieldName: readText(source.fieldName, MAX_NAME),
+    status: normalizeStatus(source.status),
+    date: isoDay(source.date),
+    method: normalizeMethod(source.method),
+    agent: readText(source.agent, MAX_NAME),
+    target: readText(source.target, MAX_NAME),
+    dose: readText(source.dose, 64),
+    notes: readText(source.notes, MAX_TEXT),
+  }));
 }
 
 export function methodLabel(method: ProtectionMethod): string {
@@ -157,22 +138,12 @@ export function methodBadgeClass(method: ProtectionMethod): string {
 
 /** Newest first; records without a usable date sort to the bottom. */
 export function byNewestTreatment(a: ProtectionLog, b: ProtectionLog): number {
-  const left = Date.parse(a.date);
-  const right = Date.parse(b.date);
-  if (Number.isNaN(left) && Number.isNaN(right)) return 0;
-  if (Number.isNaN(left)) return 1;
-  if (Number.isNaN(right)) return -1;
-  return right - left;
+  return compareDays(a.date, b.date, "newest");
 }
 
 /** Soonest first; records without a usable date sort to the bottom. */
 export function bySoonestPlanned(a: ProtectionLog, b: ProtectionLog): number {
-  const left = Date.parse(a.date);
-  const right = Date.parse(b.date);
-  if (Number.isNaN(left) && Number.isNaN(right)) return 0;
-  if (Number.isNaN(left)) return 1;
-  if (Number.isNaN(right)) return -1;
-  return left - right;
+  return compareDays(a.date, b.date, "soonest");
 }
 
 /**

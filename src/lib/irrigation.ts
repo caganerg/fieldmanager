@@ -1,3 +1,4 @@
+import { compareDays, isoDay, oneOf, quantity, readText, sanitizeRecords } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -35,49 +36,17 @@ export interface IrrigationLog {
 const MAX_AREA_SQM = 1e9;
 const MAX_WATER_M3 = 1e9;
 
-function readString(value: unknown, max: number): string {
-  return typeof value === "string" ? value.slice(0, max) : "";
-}
-
-/** Keeps plain calendar days only; anything else becomes "no date". */
-function isoDay(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const day = value.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
-  return Number.isNaN(Date.parse(day)) ? "" : day;
-}
-
-/** A measured quantity; anything else reads as not recorded. */
-function quantity(value: unknown, max: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.min(value, max);
-}
-
-function normalizeMethod(value: unknown): IrrigationMethod {
-  return (IRRIGATION_METHODS as readonly unknown[]).includes(value)
-    ? (value as IrrigationMethod)
-    : "other";
-}
-
 export function sanitizeIrrigationLogs(value: unknown): IrrigationLog[] {
-  if (!Array.isArray(value)) return [];
-  const result: IrrigationLog[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const source = entry as Record<string, unknown>;
-    if (typeof source.id !== "string" || source.id === "") continue;
-    result.push({
-      id: source.id.slice(0, 64),
-      fieldId: readString(source.fieldId, 64),
-      fieldName: readString(source.fieldName, 128),
-      date: isoDay(source.date),
-      areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
-      waterM3: quantity(source.waterM3, MAX_WATER_M3),
-      method: normalizeMethod(source.method),
-      nextDate: isoDay(source.nextDate),
-    });
-  }
-  return result;
+  return sanitizeRecords(value, (source, id) => ({
+    id,
+    fieldId: readText(source.fieldId, 64),
+    fieldName: readText(source.fieldName, 128),
+    date: isoDay(source.date),
+    areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
+    waterM3: quantity(source.waterM3, MAX_WATER_M3),
+    method: oneOf(source.method, IRRIGATION_METHODS, "other"),
+    nextDate: isoDay(source.nextDate),
+  }));
 }
 
 export function methodLabel(method: IrrigationMethod): string {
@@ -182,12 +151,7 @@ export function appliedDepthMm(waterM3: number, areaSqm: number): number | null 
 
 /** Newest first; records without a usable date sort to the bottom. */
 export function byNewestIrrigation(a: IrrigationLog, b: IrrigationLog): number {
-  const left = Date.parse(a.date);
-  const right = Date.parse(b.date);
-  if (Number.isNaN(left) && Number.isNaN(right)) return 0;
-  if (Number.isNaN(left)) return 1;
-  if (Number.isNaN(right)) return -1;
-  return right - left;
+  return compareDays(a.date, b.date, "newest");
 }
 
 export interface FieldIrrigationSummary {
@@ -256,10 +220,4 @@ export function createDraft(fieldId: string, fieldAreaSqm: number): IrrigationDr
     method: "drip",
     nextDate: "",
   };
-}
-
-/** Reads a number out of a draft field, treating blank and junk alike as none. */
-export function draftNumber(value: string): number {
-  const parsed = parseFloat(value.replace(",", "."));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }

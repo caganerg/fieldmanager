@@ -8,13 +8,13 @@ import { getPolygonArea } from "@/lib/geo";
 import { formatDecares, todayIso } from "@/lib/irrigation";
 import {
   HARVEST_ENTRY_MODES,
-  draftNumber,
   formatWeight,
   formatYield,
   totalKgFor,
   yieldPerDecare,
   type HarvestDraft,
 } from "@/lib/harvest";
+import { draftNumber } from "@/lib/records";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
 import { Button } from "@/components/ui/button";

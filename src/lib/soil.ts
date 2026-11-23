@@ -1,3 +1,4 @@
+import { compareDays, readText, sanitizeRecords } from "@/lib/records";
 import { t } from "@/lib/translations";
 import soilTable from "../../shared/soil-parameters.json";
 
@@ -206,46 +207,36 @@ export function createDraft(fieldId: string): SoilDraft {
 
 const TEXT_LIMIT = 200;
 
-function readString(source: Record<string, unknown>, key: string): string {
-  const value = source[key];
-  return typeof value === "string" ? value.slice(0, TEXT_LIMIT) : "";
-}
-
 /**
  * Records arrive in a request body, which may hold anything. Anything without
  * an id is dropped; every other field falls back to blank so the UI never has to
  * guard each read.
  */
 export function sanitizeAnalyses(value: unknown): SoilAnalysis[] {
-  if (!Array.isArray(value)) return [];
-  const result: SoilAnalysis[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const source = entry as Record<string, unknown>;
-    if (typeof source.id !== "string" || source.id === "") continue;
-    result.push({
-      id: source.id.slice(0, 64),
-      fieldId: readString(source, "fieldId"),
-      fieldName: readString(source, "fieldName"),
-      sampleDate: readString(source, "sampleDate"),
-      depth: readString(source, "depth"),
-      lab: readString(source, "lab"),
-      texture: readString(source, "texture"),
-      notes: readString(source, "notes"),
-      ph: readString(source, "ph"),
-      ec: readString(source, "ec"),
-      lime: readString(source, "lime"),
-      organicMatter: readString(source, "organicMatter"),
-      phosphorus: readString(source, "phosphorus"),
-      potassium: readString(source, "potassium"),
-      nitrogen: readString(source, "nitrogen"),
-      iron: readString(source, "iron"),
-      zinc: readString(source, "zinc"),
-      manganese: readString(source, "manganese"),
-      copper: readString(source, "copper"),
-    });
-  }
-  return result;
+  return sanitizeRecords(value, (source, id) => {
+    const text = (key: Exclude<keyof SoilAnalysis, "id">) => readText(source[key], TEXT_LIMIT);
+    return {
+      id,
+      fieldId: text("fieldId"),
+      fieldName: text("fieldName"),
+      sampleDate: text("sampleDate"),
+      depth: text("depth"),
+      lab: text("lab"),
+      texture: text("texture"),
+      notes: text("notes"),
+      ph: text("ph"),
+      ec: text("ec"),
+      lime: text("lime"),
+      organicMatter: text("organicMatter"),
+      phosphorus: text("phosphorus"),
+      potassium: text("potassium"),
+      nitrogen: text("nitrogen"),
+      iron: text("iron"),
+      zinc: text("zinc"),
+      manganese: text("manganese"),
+      copper: text("copper"),
+    };
+  });
 }
 
 /**
@@ -261,10 +252,5 @@ export function analysesForField(analyses: SoilAnalysis[], fieldId: string): Soi
 
 /** Newest sample first; records without a usable date sort to the bottom. */
 export function byNewestSample(a: SoilAnalysis, b: SoilAnalysis): number {
-  const left = Date.parse(a.sampleDate);
-  const right = Date.parse(b.sampleDate);
-  if (Number.isNaN(left) && Number.isNaN(right)) return 0;
-  if (Number.isNaN(left)) return 1;
-  if (Number.isNaN(right)) return -1;
-  return right - left;
+  return compareDays(a.sampleDate, b.sampleDate, "newest");
 }

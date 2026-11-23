@@ -1,3 +1,4 @@
+import { compareDays, isoDay, quantity, readText, sanitizeRecords } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -42,40 +43,16 @@ const MAX_TOTAL_KG = 1e10;
 const SQM_PER_DECARE = 1000;
 const LOCALE = "tr-TR";
 
-function readString(value: unknown, max: number): string {
-  return typeof value === "string" ? value.slice(0, max) : "";
-}
-
-function isoDay(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const day = value.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
-  return Number.isNaN(Date.parse(day)) ? "" : day;
-}
-
-function quantity(value: unknown, max: number): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.min(value, max);
-}
-
 export function sanitizeHarvestLogs(value: unknown): HarvestLog[] {
-  if (!Array.isArray(value)) return [];
-  const result: HarvestLog[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-    const source = entry as Record<string, unknown>;
-    if (typeof source.id !== "string" || source.id === "") continue;
-    result.push({
-      id: source.id.slice(0, 64),
-      fieldId: readString(source.fieldId, 64),
-      fieldName: readString(source.fieldName, 128),
-      date: isoDay(source.date),
-      crop: readString(source.crop, 128),
-      areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
-      totalKg: quantity(source.totalKg, MAX_TOTAL_KG),
-    });
-  }
-  return result;
+  return sanitizeRecords(value, (source, id) => ({
+    id,
+    fieldId: readText(source.fieldId, 64),
+    fieldName: readText(source.fieldName, 128),
+    date: isoDay(source.date),
+    crop: readText(source.crop, 128),
+    areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
+    totalKg: quantity(source.totalKg, MAX_TOTAL_KG),
+  }));
 }
 
 /** Kilograms per decare; null when either side is missing. */
@@ -108,12 +85,7 @@ export function formatWeight(kg: number): string {
 
 /** Newest first; records without a usable date go to the bottom. */
 export function byNewestHarvest(a: HarvestLog, b: HarvestLog): number {
-  const left = Date.parse(a.date);
-  const right = Date.parse(b.date);
-  if (Number.isNaN(left) && Number.isNaN(right)) return 0;
-  if (Number.isNaN(left)) return 1;
-  if (Number.isNaN(right)) return -1;
-  return right - left;
+  return compareDays(a.date, b.date, "newest");
 }
 
 export interface FieldHarvestSummary {
@@ -145,10 +117,4 @@ export interface HarvestDraft {
   area: string;
   mode: HarvestEntryMode;
   amount: string;
-}
-
-/** Reads a number out of a form field; blank and junk alike are none. */
-export function draftNumber(value: string): number {
-  const parsed = parseFloat(value.replace(",", "."));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
