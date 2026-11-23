@@ -159,7 +159,6 @@ export const t = {
 
   featuresBtn: "Araçlar",
   featuresTitle: "Tarım araçları ve modüller",
-  inDevelopment: "Geliştiriliyor",
   closeBtn: "Kapat",
 
   featureWeather: "Hava durumu",
@@ -192,16 +191,9 @@ export const t = {
   pinToPanel: "Panele sabitle",
   unpinFromPanel: "Sabitlemeyi kaldır",
 
-  featureModalTitle: "Modül bilgileri",
-  featureModalPlaceholder: "Bu modül henüz hazır değil.",
-
   // Shared by every module dialog that picks a field to record against.
   logField: "Tarla",
   logNoFields: "Henüz tarla yok",
-
-  logModuleReady: "Modül altyapısı hazır",
-  logStatusLabel: "Durum:",
-  logTotalFieldsLabel: "Tanımlı tarla sayısı:",
 
   // The assistant, reachable from the tool bar and from the modules
   assistant: {

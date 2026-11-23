@@ -14,7 +14,6 @@ import {
   ChevronDown,
   X,
   Layers,
-  Info,
   ChevronRight,
   GripVertical,
   Pin,
@@ -35,14 +34,6 @@ const ProtectionDialog = dynamic(() => import("@/components/ProtectionDialog"));
 const FertilizerDialog = dynamic(() => import("@/components/FertilizerDialog"));
 const SoilAnalysisDialog = dynamic(() => import("@/components/SoilAnalysisDialog"));
 const HarvestDialog = dynamic(() => import("@/components/HarvestDialog"));
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 
 const PINNED_STORAGE_KEY = "fieldmanager-pinned-tools";
 
@@ -64,7 +55,6 @@ const TOOL_ITEMS = [
     short: t.weatherTitle,
     desc: t.featureWeatherDesc,
     icon: CloudRain,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
   },
   {
@@ -73,7 +63,6 @@ const TOOL_ITEMS = [
     short: t.featureIrrigationShort,
     desc: t.featureIrrigationDesc,
     icon: Droplets,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
@@ -82,7 +71,6 @@ const TOOL_ITEMS = [
     short: t.featureFertilizerShort,
     desc: t.featureFertilizerDesc,
     icon: FlaskConical,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 hover:border-amber-400",
   },
   {
@@ -91,7 +79,6 @@ const TOOL_ITEMS = [
     short: t.featurePesticideShort,
     desc: t.featurePesticideDesc,
     icon: Bug,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-rose-500 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 hover:border-rose-400",
   },
   {
@@ -100,7 +87,6 @@ const TOOL_ITEMS = [
     short: t.featureSoilAnalysisShort,
     desc: t.featureSoilAnalysisDesc,
     icon: Activity,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
@@ -109,7 +95,6 @@ const TOOL_ITEMS = [
     short: t.featureAssistantShort,
     desc: t.featureAssistantDesc,
     icon: MessageSquareText,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
   },
   {
@@ -118,7 +103,6 @@ const TOOL_ITEMS = [
     short: t.featureYieldShort,
     desc: t.featureYieldDesc,
     icon: TrendingUp,
-    accent: "text-zinc-500 dark:text-zinc-400",
     color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
 ] as const;
@@ -127,9 +111,18 @@ type ToolItem = (typeof TOOL_ITEMS)[number];
 
 const TOOL_IDS = new Set<string>(TOOL_ITEMS.map((item) => item.id));
 
-// Modules with a real screen of their own. Everything else falls through to the
-// placeholder dialog, so adding a module here is what retires its placeholder.
-const MODULES_WITH_OWN_DIALOG = new Set(["irrigation", "fertilizer", "pesticide", "soil", "yield"]);
+// The module dialogs, by tool id, in the order they are mounted. Weather and
+// the assistant are the two tools without one: the first is a popover here, the
+// second belongs to AssistantProvider. "pesticide" and "yield" are older than
+// the dialogs' names; they are what stored pinned layouts hold, and an unknown
+// id is dropped from those.
+const MODULE_DIALOGS = [
+  ["irrigation", IrrigationDialog],
+  ["fertilizer", FertilizerDialog],
+  ["pesticide", ProtectionDialog],
+  ["soil", SoilAnalysisDialog],
+  ["yield", HarvestDialog],
+] as const;
 
 // A stored layout can outlive the tool list it was written for. Drop ids that
 // no longer exist and collapse duplicates, which would otherwise render two
@@ -160,7 +153,7 @@ export default function ToolsBar({
   const [openPanel, setOpenPanel] = useState<"tools" | "weather" | null>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
   // Which module dialogs have been opened at least once. `next/dynamic` fetches
-  // a component the moment it is first rendered, so mounting all four at
+  // a component the moment it is first rendered, so mounting all five at
   // `open={false}` — as this did before they were split out — would pull them in
   // on page load and the split would buy nothing. Once opened, a dialog stays
   // mounted, so closing it still animates and its form is where it was left.
@@ -424,7 +417,7 @@ export default function ToolsBar({
                         : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80"
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${item.accent}`} />
+                    <Icon className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
                     <span className="hidden @4xl:inline">{item.short}</span>
                     {isWeather && (
                       <ChevronDown
@@ -564,108 +557,18 @@ export default function ToolsBar({
         {isWeatherOpen && !pinnedIds.includes("weather") && weatherPopover}
       </div>
 
-      {/* Feature Modals for Upcoming / Extensible Modules */}
-      
-      {/* 1. Irrigation */}
-      {openedModals.includes("irrigation") && (
-        <IrrigationDialog
-          open={activeModal === "irrigation"}
-          onOpenChange={(open) => !open && setActiveModal(null)}
-          fields={fields}
-          selectedFieldId={selectedFieldId}
-        />
+      {/* A module dialog is mounted the first time it is opened, and stays. */}
+      {MODULE_DIALOGS.map(([id, ModuleDialog]) =>
+        openedModals.includes(id) ? (
+          <ModuleDialog
+            key={id}
+            open={activeModal === id}
+            onOpenChange={(open) => !open && setActiveModal(null)}
+            fields={fields}
+            selectedFieldId={selectedFieldId}
+          />
+        ) : null
       )}
-
-      {/* 2. Fertilization */}
-      {openedModals.includes("fertilizer") && (
-        <FertilizerDialog
-          open={activeModal === "fertilizer"}
-          onOpenChange={(open) => !open && setActiveModal(null)}
-          fields={fields}
-          selectedFieldId={selectedFieldId}
-        />
-      )}
-
-      {/* 3. Crop Protection. The tool id stays "pesticide": it is what stored
-          pinned layouts hold, and an unknown id is dropped from them. */}
-      {openedModals.includes("pesticide") && (
-        <ProtectionDialog
-          open={activeModal === "pesticide"}
-          onOpenChange={(open) => !open && setActiveModal(null)}
-          fields={fields}
-          selectedFieldId={selectedFieldId}
-        />
-      )}
-
-      {/* 4. Soil Analysis */}
-      {openedModals.includes("soil") && (
-        <SoilAnalysisDialog
-          open={activeModal === "soil"}
-          onOpenChange={(open) => !open && setActiveModal(null)}
-          fields={fields}
-          selectedFieldId={selectedFieldId}
-        />
-      )}
-
-      {/* 5. Yield and harvest. The tool id stays "yield" for stored layouts. */}
-      {openedModals.includes("yield") && (
-        <HarvestDialog
-          open={activeModal === "yield"}
-          onOpenChange={(open) => !open && setActiveModal(null)}
-          fields={fields}
-          selectedFieldId={selectedFieldId}
-        />
-      )}
-
-      {/* General Extensible Modal for the modules that have no screen yet */}
-      <Dialog
-        open={Boolean(activeModal && !MODULES_WITH_OWN_DIALOG.has(activeModal))}
-        onOpenChange={(open) => !open && setActiveModal(null)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquareText className="w-5 h-5 text-brand-600" />
-              {activeModal ? TOOL_ITEMS.find(f => f.id === activeModal)?.title : t.featureModalTitle}
-            </DialogTitle>
-            <DialogDescription>
-              {activeModal ? TOOL_ITEMS.find(f => f.id === activeModal)?.desc : ""}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4 space-y-4">
-            <div className="p-4 rounded-xl bg-brand-50/50 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900/50 flex items-start gap-3">
-              <Info className="w-5 h-5 text-brand-600 mt-0.5 shrink-0" />
-              <div className="text-xs text-zinc-600 dark:text-zinc-300 space-y-1">
-                <p className="font-semibold text-zinc-800 dark:text-zinc-100">
-                  {t.logModuleReady}
-                </p>
-                <p>
-                  {t.featureModalPlaceholder}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg border text-xs text-zinc-500 space-y-2">
-              <div className="flex justify-between">
-                <span>{t.logStatusLabel}</span>
-                <span className="font-semibold text-brand-600 dark:text-brand-400">{t.inDevelopment}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t.logTotalFieldsLabel}</span>
-                <span className="font-semibold">{fields.length}</span>
-              </div>
-            </div>
-
-            <Button
-              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground text-xs"
-              onClick={() => setActiveModal(null)}
-            >
-              {t.closeBtn}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
