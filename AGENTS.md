@@ -87,6 +87,11 @@ naming a function the runner does not know *fails*, because a fixture nobody
 runs reads like coverage without being any. When you find an edge case, add the
 fixture first.
 
+A test that needs a time zone sets `Bun.env.TZ`, not `process.env.TZ`. Several
+test files restore the environment by replacing `process.env` with a copy, and
+a `TZ` set on the copy no longer reaches the clock, so the test passes alone and
+fails in the suite; `tests/today.test.ts` is the example.
+
 The server stays in TypeScript. A move to a separate Rust service was started
 and dropped: it kept Next.js and added a second process, for no measured need.
 The last state of that work is commit `a817de9`.
@@ -95,11 +100,19 @@ The last state of that work is commit `a817de9`.
 
 The interface is in Turkish, all of it, including what the server says: every
 visible string is in `src/lib/translations.ts`, the soil bands are in
-`shared/soil-parameters.json`, and route errors reach the screen as they are.
+`shared/soil-parameters.json`, and route errors reach the screen as they are,
+read on the client through `readError` and `errorMessage` in `src/lib/http.ts`.
 Numbers and dates are written the Turkish way through `formatDecares`,
 `formatArea` and `formatDay` rather than by hand. The system prompt stays in
 English because the model is its reader; the model answers in the language of
 the question.
+
+A new record starts on `todayIso()` from `src/lib/records.ts`, the local
+calendar day. `toISOString().slice(0, 10)` is the UTC day, which in Turkey is
+still yesterday until three in the morning, and three forms used to open on it.
+A form stays mounted once shown — a module dialog after its first opening, the
+harvest form in the side panel — so its day is set again when it opens, or, in
+the harvest form, follows today until somebody picks one.
 
 The look is meant to read as a survey record, not as a SaaS dashboard. There is
 one accent, the `brand` scale in `globals.css`, and the shade is decided there
@@ -107,6 +120,13 @@ and nowhere else. Amber and rose carry status and nothing decorative; icons and
 tool buttons are neutral. Surfaces are separated by hairlines, so no gradients,
 no blur, and the shadow scale is deliberately flat. `FIELD_COLORS` in
 `map-constants.ts` are earth tones for the same reason.
+
+The module dialogs draw the parts they share from
+`src/components/RecordControls.tsx`: `SELECT_CLASS`, `FieldSelect`,
+`AskAssistantButton` and `RowDeleteButton`. A new module uses those rather than
+copying the class strings again. The short message shown after a change goes
+through `useNotice` in `src/lib/use-notice.ts`, which keeps one timer for the
+message on screen; a `setTimeout` per message cleared the next message early.
 
 A field's chosen `color` is only the marker beside its name in the side panel.
 On the map a parcel is coloured by `harvestColor`, from how close its harvest
@@ -213,6 +233,16 @@ deliberately isomorphic: no `node:fs`, no Leaflet, so the route, the store and
 the browser all validate against one definition. Anything reaching the store
 goes through `sanitizeData`.
 
+`src/lib/records.ts` is what the slices' sanitisers are built from, isomorphic
+for the same reason: `readText`, `isoDay`, `quantity` and `oneOf` for the
+values, `sanitizeRecords` for the list, `compareDays` for "newest first,
+undated last", and `draftNumber` for a form's figures. A new slice is written
+with these rather than another copy of them. The ceilings are applied in two
+places, and the difference is behaviour: the slices `field-data.ts` limits are
+cut as they arrive, before anything is dropped, and the soil, irrigation, crop
+protection and harvest records are cut by `sanitizeData` after sanitising.
+Moving one from one to the other changes what is kept; add the fixture first.
+
 A save still replaces every slice, because the client still sends the document
 whole; the check and the replacement are one `BEGIN IMMEDIATE` transaction.
 That is also why `saveData` refuses a document with a slice missing or not a
@@ -277,7 +307,10 @@ administrator password. Nothing from the store reaches a client except through
   No `node:crypto` in it.
 - `src/lib/server/session.ts` turns a request into an account:
   `requireAccount`, `requireEditor`, `requireAdmin`. Route handlers should use
-  those rather than reading the cookie themselves.
+  those rather than reading the cookie themselves. What a route sends back
+  about a session or the workspace goes through `noStoreJson` there, so that a
+  proxy in front of the app cannot keep it and hand it to a visitor who has not
+  signed in.
 - Passwords are `scrypt` with a per-password salt. Sessions are a random token
   in an `httpOnly` cookie, stored server-side as a SHA-256 hash so the file
   cannot be replayed.
