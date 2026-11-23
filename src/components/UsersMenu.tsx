@@ -46,6 +46,7 @@ import {
 import { type ActivityItem } from "@/lib/team";
 import { t } from "@/lib/translations";
 import { useAccounts } from "@/lib/use-accounts";
+import { useNotice } from "@/lib/use-notice";
 
 /**
  * The team panel in the header: who is on this farm, what each role may do, and
@@ -142,7 +143,7 @@ export default function UsersMenu({
   const [editing, setEditing] = useState<PublicAccount | null>(null);
   const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { message: toastMessage, show: showToast, dismiss: dismissToast } = useNotice();
 
   const menuRef = useRef<HTMLDivElement>(null);
   const isAdmin = user?.isAdmin === true;
@@ -156,11 +157,6 @@ export default function UsersMenu({
     if (isOpen) document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
-
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
 
   const filtered = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -577,7 +573,7 @@ export default function UsersMenu({
             <div className="mt-3 p-2 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[11px] font-medium rounded-lg flex items-center justify-between animate-in fade-in duration-150">
               <span>{toastMessage}</span>
               <button
-                onClick={() => setToastMessage(null)}
+                onClick={dismissToast}
                 className="text-zinc-400 hover:text-white dark:hover:text-zinc-900 cursor-pointer"
               >
                 <X className="w-3 h-3" />

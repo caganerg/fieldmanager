@@ -33,6 +33,7 @@ import {
 } from "@/lib/auth";
 import { t } from "@/lib/translations";
 import { useAccounts } from "@/lib/use-accounts";
+import { useNotice } from "@/lib/use-notice";
 
 /**
  * The Users page: the same list of people as the panel on the map, with room to
@@ -83,7 +84,7 @@ export default function UsersPage() {
   const [editing, setEditing] = useState<PublicAccount | null>(null);
   const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { message: notice, show: showNotice } = useNotice();
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isAdmin = user?.isAdmin === true;
@@ -93,11 +94,6 @@ export default function UsersPage() {
   useEffect(() => {
     if (ready && status === "guest") router.replace("/login");
   }, [ready, status, router]);
-
-  const showNotice = (message: string) => {
-    setNotice(message);
-    setTimeout(() => setNotice(null), 3500);
-  };
 
   const openAdd = () => {
     setEditing(null);
