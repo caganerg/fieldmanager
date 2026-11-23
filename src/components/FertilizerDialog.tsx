@@ -97,13 +97,18 @@ export default function FertilizerDialog({
     : undefined;
   const chosenType = addingType ? existingType ?? customType : selectedType;
 
-  // Point the form at whatever field is selected now. It used to keep the id
-  // captured when the tool bar first mounted, so opening the dialog after
-  // picking a different field still showed the old one.
+  // Point the form at whatever field is selected now, and at today. It used to
+  // keep the id captured when the tool bar first mounted, so opening the dialog
+  // after picking a different field still showed the old one — and the day it
+  // was first opened, since the dialog stays mounted once opened.
   useEffect(() => {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft((prev) => ({ ...prev, fieldId: selectedFieldId || fields[0]?.id || "" }));
+    setDraft((prev) => ({
+      ...prev,
+      fieldId: selectedFieldId || fields[0]?.id || "",
+      date: todayIso(),
+    }));
   }, [open, selectedFieldId, fields]);
 
   // The report that describes the soil the fertiliser is going onto. Only the

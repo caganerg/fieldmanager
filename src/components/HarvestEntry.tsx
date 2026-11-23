@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Maximize2, Plus } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
@@ -59,6 +59,26 @@ export default function HarvestEntry({ field, compact = false }: HarvestEntryPro
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Whether the day was picked by hand. Until it is, the form follows today:
+  // the side panel and a dialog opened once stay mounted, and a tab left open
+  // overnight would otherwise offer yesterday. It catches up when the tab is
+  // looked at again, and a save takes today whatever the box last showed.
+  const [dayChosen, setDayChosen] = useState(false);
+  useEffect(() => {
+    if (dayChosen) return;
+    const followToday = () => {
+      if (document.visibilityState !== "visible") return;
+      const today = todayIso();
+      setDraft((prev) => (prev.date === today ? prev : { ...prev, date: today }));
+    };
+    window.addEventListener("focus", followToday);
+    document.addEventListener("visibilitychange", followToday);
+    return () => {
+      window.removeEventListener("focus", followToday);
+      document.removeEventListener("visibilitychange", followToday);
+    };
+  }, [dayChosen]);
+
   const set = <K extends keyof HarvestDraft>(key: K, value: HarvestDraft[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
     setError(null);
@@ -80,7 +100,8 @@ export default function HarvestEntry({ field, compact = false }: HarvestEntryPro
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!draft.date) {
+    const date = dayChosen ? draft.date : todayIso();
+    if (!date) {
       setError(t.harvest.needsDate);
       return;
     }
@@ -98,14 +119,14 @@ export default function HarvestEntry({ field, compact = false }: HarvestEntryPro
         id: createId(),
         fieldId: field.id,
         fieldName: field.name,
-        date: draft.date,
+        date,
         crop: (compact ? field.cropType ?? "" : draft.crop).trim(),
         areaSqm,
         totalKg,
       },
       ...prev,
     ]);
-    setDraft((prev) => ({ ...prev, amount: "" }));
+    setDraft((prev) => ({ ...prev, amount: "", date }));
     setError(null);
     setNotice(t.harvest.saved);
   };
@@ -216,7 +237,10 @@ export default function HarvestEntry({ field, compact = false }: HarvestEntryPro
             type="date"
             className="h-8 text-xs bg-white dark:bg-zinc-900"
             value={draft.date}
-            onChange={(event) => set("date", event.target.value)}
+            onChange={(event) => {
+              setDayChosen(true);
+              set("date", event.target.value);
+            }}
           />
         </div>
       </div>
