@@ -14,7 +14,7 @@ import OverviewStrip from "@/components/OverviewStrip";
 import FieldHarvestPanel from "@/components/FieldHarvestPanel";
 import ToolsBar from "@/components/ToolsBar";
 import UsersMenu from "@/components/UsersMenu";
-import FieldDataProvider, { useFieldData } from "@/components/FieldDataProvider";
+import FieldDataProvider, { useFieldData, type SyncStatus } from "@/components/FieldDataProvider";
 import AssistantProvider from "@/components/AssistantProvider";
 import { useAuth } from "@/components/AuthProvider";
 import ChangePasswordDialog from "@/components/ChangePasswordDialog";
@@ -33,6 +33,56 @@ import { t } from "@/lib/translations";
 // than a fresh `[]` per lookup, which would be a new identity every render.
 const NO_FIELDS: FieldPolygon[] = [];
 
+// The side panel's form for a field that has nothing typed into it yet.
+const EMPTY_FORM = {
+  name: "",
+  cropType: "",
+  plantDate: "",
+  harvestDate: "",
+  groupId: "unassigned",
+  color: "",
+};
+
+type FieldForm = typeof EMPTY_FORM;
+
+// What the form says about a field, beside its name, which is the caller's.
+function fieldValuesFrom(form: FieldForm) {
+  return {
+    cropType: form.cropType,
+    plantDate: form.plantDate ? new Date(form.plantDate) : undefined,
+    harvestDate: form.harvestDate ? new Date(form.harvestDate) : undefined,
+    groupId: form.groupId === "unassigned" ? undefined : form.groupId,
+    color: form.color || undefined,
+  };
+}
+
+// A list with the item `fromId` moved to where `toId` is; null when either is
+// not in it.
+function moveItem<T extends { id: string }>(list: T[], fromId: string, toId: string): T[] | null {
+  const from = list.findIndex((item) => item.id === fromId);
+  const to = list.findIndex((item) => item.id === toId);
+  if (from === -1 || to === -1) return null;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+// The line at the foot of the sidebar that says whether the farm is saved.
+const SYNC_ICONS: Record<SyncStatus, typeof Cloud> = {
+  loading: Loader2,
+  saving: Loader2,
+  idle: Cloud,
+  error: CloudOff,
+};
+
+const SYNC_LABELS: Record<SyncStatus, string> = {
+  loading: t.syncLoading,
+  saving: t.syncSaving,
+  idle: t.syncSaved,
+  error: t.syncError,
+};
+
 // Dynamically import the map with SSR disabled since Leaflet requires
 // window/document. Bound as `FieldMap` rather than `Map` so the built-in of that
 // name stays reachable — the field index below is one.
@@ -42,8 +92,6 @@ const FieldMap = dynamic(() => import("@/components/Map"), {
 });
 
 function Dashboard() {
-  const [isMounted, setIsMounted] = useState(false);
-
   // Fields and groups live on the server now; the provider loads them once and
   // writes every change back. Everything below is view state that stays here.
   const {
@@ -94,19 +142,7 @@ function Dashboard() {
   }, [user?.mustChangePassword, passwordPromptDismissed]);
 
   // Form State
-  const [formData, setFormData] = useState({
-    name: "",
-    cropType: "",
-    plantDate: "",
-    harvestDate: "",
-    groupId: "unassigned",
-    color: ""
-  });
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsMounted(true);
-  }, []);
+  const [formData, setFormData] = useState<FieldForm>(EMPTY_FORM);
 
   // The activity log names the account that did the thing; there is no longer
   // a separate "acting as" choice to get out of step with the session.
@@ -134,12 +170,9 @@ function Dashboard() {
     setSelectedFieldId(null);
     setSelectedGroupId(null);
     setFormData({
+      ...EMPTY_FORM,
       name: `${t.fieldDefaultName} ${fields.length + 1}`,
-      cropType: "",
-      plantDate: "",
-      harvestDate: "",
       groupId: selectedGroupId || "unassigned",
-      color: ""
     });
   };
 
@@ -151,11 +184,7 @@ function Dashboard() {
         id: createId(),
         name: fieldName,
         coordinates: pendingCoordinates,
-        cropType: formData.cropType,
-        plantDate: formData.plantDate ? new Date(formData.plantDate) : undefined,
-        harvestDate: formData.harvestDate ? new Date(formData.harvestDate) : undefined,
-        groupId: formData.groupId === "unassigned" ? undefined : formData.groupId,
-        color: formData.color || undefined
+        ...fieldValuesFrom(formData),
       };
       setFields([...fields, newField]);
       setPendingCoordinates(null);
@@ -168,11 +197,7 @@ function Dashboard() {
       setFields(fields.map(f => f.id === selectedFieldId ? {
         ...f,
         name: formData.name,
-        cropType: formData.cropType,
-        plantDate: formData.plantDate ? new Date(formData.plantDate) : undefined,
-        harvestDate: formData.harvestDate ? new Date(formData.harvestDate) : undefined,
-        groupId: formData.groupId === "unassigned" ? undefined : formData.groupId,
-        color: formData.color || undefined
+        ...fieldValuesFrom(formData),
       } : f));
       addActivity(t.activity.updatedField.replace("{name}", updatedName), "field_edit");
     }
@@ -265,13 +290,17 @@ function Dashboard() {
     }
   }, []);
 
+  const resetDrag = () => {
+    setDragItem(null);
+    setDragOverItem(null);
+    setDragOverGroup(null);
+  };
+
   const handleDragEnd = useCallback((e: React.DragEvent) => {
     if (e.currentTarget instanceof HTMLElement) {
       e.currentTarget.style.opacity = '1';
     }
-    setDragItem(null);
-    setDragOverItem(null);
-    setDragOverGroup(null);
+    resetDrag();
   }, []);
 
   const handleGroupDragOver = useCallback((e: React.DragEvent, groupId: string) => {
@@ -296,14 +325,8 @@ function Dashboard() {
 
     if (dragItem.type === 'group' && dragItem.id !== targetGroupId) {
       // Reorder groups
-      const dragIndex = groups.findIndex(g => g.id === dragItem.id);
-      const dropIndex = groups.findIndex(g => g.id === targetGroupId);
-      if (dragIndex !== -1 && dropIndex !== -1) {
-        const newGroups = [...groups];
-        const [removed] = newGroups.splice(dragIndex, 1);
-        newGroups.splice(dropIndex, 0, removed);
-        setGroups(newGroups);
-      }
+      const reordered = moveItem(groups, dragItem.id, targetGroupId);
+      if (reordered) setGroups(reordered);
     } else if (dragItem.type === 'field') {
       // Assign field to this group
       setFields(fields.map(f => f.id === dragItem.id ? { ...f, groupId: targetGroupId } : f));
@@ -311,9 +334,7 @@ function Dashboard() {
       setExpandedGroups(prev => new Set(prev).add(targetGroupId));
     }
 
-    setDragItem(null);
-    setDragOverItem(null);
-    setDragOverGroup(null);
+    resetDrag();
   }, [dragItem, groups, fields, setFields, setGroups]);
 
   const handleFieldDragOver = useCallback((e: React.DragEvent, fieldId: string) => {
@@ -330,18 +351,10 @@ function Dashboard() {
     if (!dragItem || dragItem.type !== 'field' || dragItem.id === targetFieldId) return;
 
     // Reorder fields
-    const dragIndex = fields.findIndex(f => f.id === dragItem.id);
-    const dropIndex = fields.findIndex(f => f.id === targetFieldId);
-    if (dragIndex !== -1 && dropIndex !== -1) {
-      const newFields = [...fields];
-      const [removed] = newFields.splice(dragIndex, 1);
-      newFields.splice(dropIndex, 0, removed);
-      setFields(newFields);
-    }
+    const reordered = moveItem(fields, dragItem.id, targetFieldId);
+    if (reordered) setFields(reordered);
 
-    setDragItem(null);
-    setDragOverItem(null);
-    setDragOverGroup(null);
+    resetDrag();
   }, [dragItem, fields, setFields]);
 
   // The sidebar draws a row per group and the panel asks for one group's fields
@@ -375,6 +388,63 @@ function Dashboard() {
   );
 
   const isCustomColor = formData.color !== "" && !FIELD_COLORS.some(preset => preset.color === formData.color);
+
+  // One row of the field list. A field inside a group is drawn a step smaller,
+  // and its drag events stop at it so the group around it does not take them.
+  const renderFieldRow = (field: FieldPolygon, nested: boolean) => {
+    const isSelected = selectedFieldId === field.id;
+    return (
+      <li
+        key={field.id}
+        className={`group/field relative transition-all duration-150 ${dragOverItem?.type === 'field' && dragOverItem.id === field.id
+          ? 'drag-over-indicator'
+          : ''
+          } ${dragItem?.type === 'field' && dragItem.id === field.id
+            ? 'dragging'
+            : ''
+          }`}
+        draggable={canEdit}
+        onDragStart={(e) => { if (nested) e.stopPropagation(); handleDragStart('field', field.id, e); }}
+        onDragEnd={handleDragEnd}
+        onDragOver={(e) => handleFieldDragOver(e, field.id)}
+        onDrop={(e) => { if (nested) e.stopPropagation(); handleFieldDrop(e, field.id); }}
+      >
+        <button
+          onClick={() => handleFieldSelect(field.id)}
+          className={`w-full flex items-center justify-between ${nested ? "px-2.5 py-1.5 rounded-md" : "px-3 py-2.5 rounded-lg"} text-sm transition-colors ${isSelected
+            ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
+            : nested
+              ? "hover:bg-zinc-100 text-zinc-600 dark:hover:bg-zinc-800 dark:text-zinc-400 border border-transparent"
+              : "hover:bg-zinc-100 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 border border-transparent"
+            }`}
+        >
+          <div className="flex items-center gap-2 overflow-hidden">
+            <GripVertical className={`${nested ? "w-3 h-3" : "w-3.5 h-3.5"} shrink-0 text-zinc-300 dark:text-zinc-600 cursor-grab active:cursor-grabbing`} />
+            {field.color ? (
+              <span className={`${nested ? "w-3.5 h-3.5" : "w-4 h-4"} shrink-0 rounded-full border border-zinc-200 dark:border-zinc-600`} style={{ backgroundColor: field.color }} />
+            ) : (
+              <MapPin className={`${nested ? "w-3.5 h-3.5" : "w-4 h-4"} shrink-0 ${isSelected ? "text-brand-500" : "text-zinc-400"}`} />
+            )}
+            <span className={nested ? "truncate text-[13px]" : "truncate"}>{field.name}</span>
+          </div>
+          {!nested && (
+            <ChevronRight className={`w-4 h-4 opacity-0 transition-opacity ${isSelected ? "opacity-100" : "group-hover/field:opacity-50"}`} />
+          )}
+        </button>
+        {canEdit && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
+            className={`absolute ${nested ? "right-1.5" : "right-2"} top-1/2 -translate-y-1/2 ${nested ? "p-1" : "p-1.5"} opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 ${nested ? "rounded" : "rounded-md"} transition-all`}
+            title={t.deleteBtn}
+          >
+            <Trash2 className={nested ? "w-3 h-3" : "w-3.5 h-3.5"} />
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const SyncIcon = SYNC_ICONS[syncStatus];
 
   // Check if right panel should be open
   const isRightPanelOpen = pendingCoordinates !== null || selectedFieldId !== null || selectedGroupId !== null;
@@ -468,6 +538,10 @@ function Dashboard() {
                 {groups.map(group => {
                   const isExpanded = expandedGroups.has(group.id);
                   const groupFields = fieldsByGroup.get(group.id) ?? NO_FIELDS;
+                  const openGroup = () => {
+                    handleGroupSelect(group.id);
+                    if (!isExpanded) toggleGroupExpand(group.id);
+                  };
                   return (
                     <li
                       key={group.id}
@@ -492,11 +566,8 @@ function Dashboard() {
                         <div
                           role="button"
                           tabIndex={0}
-                          onClick={() => {
-                            handleGroupSelect(group.id);
-                            if (!isExpanded) toggleGroupExpand(group.id);
-                          }}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleGroupSelect(group.id); if (!isExpanded) toggleGroupExpand(group.id); } }}
+                          onClick={openGroup}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openGroup(); } }}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer ${selectedGroupId === group.id && !selectedFieldId
                             ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
                             : "hover:bg-zinc-100 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 border border-transparent"
@@ -538,50 +609,7 @@ function Dashboard() {
                       {/* Nested fields inside this group */}
                       {isExpanded && groupFields.length > 0 && (
                         <ul className="ml-5 pl-3 border-l-2 border-zinc-200 dark:border-zinc-700 space-y-0.5 mt-0.5 mb-1">
-                          {groupFields.map(field => (
-                            <li
-                              key={field.id}
-                              className={`group/field relative transition-all duration-150 ${dragOverItem?.type === 'field' && dragOverItem.id === field.id
-                                ? 'drag-over-indicator'
-                                : ''
-                                } ${dragItem?.type === 'field' && dragItem.id === field.id
-                                  ? 'dragging'
-                                  : ''
-                                }`}
-                              draggable={canEdit}
-                              onDragStart={(e) => { e.stopPropagation(); handleDragStart('field', field.id, e); }}
-                              onDragEnd={handleDragEnd}
-                              onDragOver={(e) => handleFieldDragOver(e, field.id)}
-                              onDrop={(e) => { e.stopPropagation(); handleFieldDrop(e, field.id); }}
-                            >
-                              <button
-                                onClick={() => handleFieldSelect(field.id)}
-                                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-sm transition-colors ${selectedFieldId === field.id
-                                  ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
-                                  : "hover:bg-zinc-100 text-zinc-600 dark:hover:bg-zinc-800 dark:text-zinc-400 border border-transparent"
-                                  }`}
-                              >
-                                <div className="flex items-center gap-2 overflow-hidden">
-                                  <GripVertical className="w-3 h-3 shrink-0 text-zinc-300 dark:text-zinc-600 cursor-grab active:cursor-grabbing" />
-                                  {field.color ? (
-                                    <span className="w-3.5 h-3.5 shrink-0 rounded-full border border-zinc-200 dark:border-zinc-600" style={{ backgroundColor: field.color }} />
-                                  ) : (
-                                    <MapPin className={`w-3.5 h-3.5 shrink-0 ${selectedFieldId === field.id ? "text-brand-500" : "text-zinc-400"}`} />
-                                  )}
-                                  <span className="truncate text-[13px]">{field.name}</span>
-                                </div>
-                              </button>
-                              {canEdit && (
-                                <button
-                                  onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
-                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded transition-all"
-                                  title={t.deleteBtn}
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
-                            </li>
-                          ))}
+                          {groupFields.map((field) => renderFieldRow(field, true))}
                         </ul>
                       )}
                       {isExpanded && groupFields.length === 0 && (
@@ -594,51 +622,7 @@ function Dashboard() {
                 })}
 
                 {/* --- Ungrouped fields at root level --- */}
-                {ungroupedFields.map(field => (
-                  <li
-                    key={field.id}
-                    className={`group/field relative transition-all duration-150 ${dragOverItem?.type === 'field' && dragOverItem.id === field.id
-                      ? 'drag-over-indicator'
-                      : ''
-                      } ${dragItem?.type === 'field' && dragItem.id === field.id
-                        ? 'dragging'
-                        : ''
-                      }`}
-                    draggable={canEdit}
-                    onDragStart={(e) => handleDragStart('field', field.id, e)}
-                    onDragEnd={handleDragEnd}
-                    onDragOver={(e) => handleFieldDragOver(e, field.id)}
-                    onDrop={(e) => handleFieldDrop(e, field.id)}
-                  >
-                    <button
-                      onClick={() => handleFieldSelect(field.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors ${selectedFieldId === field.id
-                        ? "bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400 font-medium border border-brand-200 dark:border-brand-800"
-                        : "hover:bg-zinc-100 text-zinc-700 dark:hover:bg-zinc-800 dark:text-zinc-300 border border-transparent"
-                        }`}
-                    >
-                      <div className="flex items-center gap-2 overflow-hidden">
-                        <GripVertical className="w-3.5 h-3.5 shrink-0 text-zinc-300 dark:text-zinc-600 cursor-grab active:cursor-grabbing" />
-                        {field.color ? (
-                          <span className="w-4 h-4 shrink-0 rounded-full border border-zinc-200 dark:border-zinc-600" style={{ backgroundColor: field.color }} />
-                        ) : (
-                          <MapPin className={`w-4 h-4 shrink-0 ${selectedFieldId === field.id ? "text-brand-500" : "text-zinc-400"}`} />
-                        )}
-                        <span className="truncate">{field.name}</span>
-                      </div>
-                      <ChevronRight className={`w-4 h-4 opacity-0 transition-opacity ${selectedFieldId === field.id ? "opacity-100" : "group-hover/field:opacity-50"}`} />
-                    </button>
-                    {canEdit && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleDeleteField(field.id); }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 opacity-0 group-hover/field:opacity-100 text-zinc-400 hover:text-red-500 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md transition-all"
-                        title={t.deleteBtn}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </li>
-                ))}
+                {ungroupedFields.map((field) => renderFieldRow(field, false))}
               </ul>
             )}
           </div>
@@ -655,16 +639,8 @@ function Dashboard() {
             }`}
             title={syncError || undefined}
           >
-            {syncStatus === "loading" && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-            {syncStatus === "saving" && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-            {syncStatus === "idle" && <Cloud className="w-3.5 h-3.5 shrink-0" />}
-            {syncStatus === "error" && <CloudOff className="w-3.5 h-3.5 shrink-0" />}
-            <span className="truncate">
-              {syncStatus === "loading" && t.syncLoading}
-              {syncStatus === "saving" && t.syncSaving}
-              {syncStatus === "idle" && t.syncSaved}
-              {syncStatus === "error" && t.syncError}
-            </span>
+            <SyncIcon className={`w-3.5 h-3.5 ${syncStatus === "loading" || syncStatus === "saving" ? "animate-spin " : ""}shrink-0`} />
+            <span className="truncate">{SYNC_LABELS[syncStatus]}</span>
             {syncStatus === "error" && (
               <button
                 type="button"
@@ -775,16 +751,14 @@ function Dashboard() {
 
         {/* Map Container */}
         <div className="flex-1 w-full min-h-0 relative z-0 bg-zinc-200 dark:bg-zinc-800">
-          {isMounted && (
-            <FieldMap
-              fields={fieldsOnMap}
-              viewKey={selectedGroupId ?? "all"}
-              isDrawingMode={isDrawingMode}
-              onPolygonCreated={handlePolygonCreated}
-              selectedFieldId={selectedFieldId}
-              onFieldClick={(id) => handleFieldSelect(id)}
-            />
-          )}
+          <FieldMap
+            fields={fieldsOnMap}
+            viewKey={selectedGroupId ?? "all"}
+            isDrawingMode={isDrawingMode}
+            onPolygonCreated={handlePolygonCreated}
+            selectedFieldId={selectedFieldId}
+            onFieldClick={(id) => handleFieldSelect(id)}
+          />
         </div>
       </main>
 
