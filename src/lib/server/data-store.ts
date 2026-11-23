@@ -230,6 +230,13 @@ function toParameter(record: Record<string, unknown>, property: string): string 
   return JSON_PROPERTIES.has(property) ? JSON.stringify(value) : (value as string | number);
 }
 
+function currentRevision(): number {
+  const { revision } = database().query("SELECT revision FROM document WHERE id = 1").get() as {
+    revision: number;
+  };
+  return revision;
+}
+
 function readAll(): StoredDocument {
   const db = database();
   const { revision, updated_at: updatedAt } = db
@@ -258,10 +265,7 @@ export async function readDocument(): Promise<StoredDocument> {
  * saved.
  */
 export async function readRevision(): Promise<number> {
-  const { revision } = database().query("SELECT revision FROM document WHERE id = 1").get() as {
-    revision: number;
-  };
-  return revision;
+  return currentRevision();
 }
 
 function replaceSlices(data: FieldData): void {
@@ -345,10 +349,7 @@ export async function saveData(data: unknown, baseRevision: number): Promise<Sav
   // cannot be overtaken by another writer.
   return db
     .transaction((): SaveResult => {
-      const { revision } = db.query("SELECT revision FROM document WHERE id = 1").get() as {
-        revision: number;
-      };
-      if (revision !== baseRevision) return { ok: false, document: readAll() };
+      if (currentRevision() !== baseRevision) return { ok: false, document: readAll() };
 
       replaceSlices(sanitized);
       db.query(

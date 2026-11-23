@@ -227,6 +227,13 @@ const OLLAMA_THINKING_TOKENS = 8192;
 // constant because a larger window costs memory on a machine doing other work.
 const OLLAMA_CONTEXT_TOKENS = 8192;
 
+// What the SDK path and the HTTP path both say, so a vendor's refusal reads the
+// same whichever adapter met it.
+const KEY_REFUSED = "Sağlayıcı tanımlı API anahtarını reddetti.";
+const RATE_LIMITED = "Sağlayıcı bu anahtarı sınırlıyor.";
+const UNKNOWN_MODEL = "Sağlayıcı seçilen modeli tanımıyor.";
+const UNREACHABLE = "Sağlayıcıya ulaşılamadı.";
+
 function emptyAnswer(): never {
   throw new AiProviderError("Sağlayıcı boş yanıt döndürdü.", 502);
 }
@@ -274,13 +281,13 @@ async function callAnthropic({
     // Most specific first: an operator whose key is wrong needs a different
     // message from a farm that has simply asked too much this minute.
     if (error instanceof Anthropic.AuthenticationError) {
-      throw new AiProviderError("Sağlayıcı tanımlı API anahtarını reddetti.", 502);
+      throw new AiProviderError(KEY_REFUSED, 502);
     }
     if (error instanceof Anthropic.RateLimitError) {
-      throw new AiProviderError("Sağlayıcı bu anahtarı sınırlıyor.", 429);
+      throw new AiProviderError(RATE_LIMITED, 429);
     }
     if (error instanceof Anthropic.NotFoundError) {
-      throw new AiProviderError("Sağlayıcı seçilen modeli tanımıyor.", 502);
+      throw new AiProviderError(UNKNOWN_MODEL, 502);
     }
     if (error instanceof Anthropic.BadRequestError) {
       throw new AiProviderError("Sağlayıcı isteği reddetti (400).", 502, true);
@@ -288,7 +295,7 @@ async function callAnthropic({
     if (error instanceof Anthropic.APIError) {
       throw new AiProviderError(`Sağlayıcı hata döndürdü (${error.status}).`, 502);
     }
-    throw new AiProviderError("Sağlayıcıya ulaşılamadı.", 502);
+    throw new AiProviderError(UNREACHABLE, 502);
   }
 }
 
@@ -318,20 +325,20 @@ async function requestJson(
     });
   } catch {
     if (cancel?.aborted) cancelled();
-    throw new AiProviderError("Sağlayıcıya ulaşılamadı.", 502);
+    throw new AiProviderError(UNREACHABLE, 502);
   }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     console.error(`${label} request failed (${response.status}):`, detail.slice(0, 500));
     if (response.status === 401 || response.status === 403) {
-      throw new AiProviderError("Sağlayıcı tanımlı API anahtarını reddetti.", 502);
+      throw new AiProviderError(KEY_REFUSED, 502);
     }
     if (response.status === 429) {
-      throw new AiProviderError("Sağlayıcı bu anahtarı sınırlıyor.", 429);
+      throw new AiProviderError(RATE_LIMITED, 429);
     }
     if (response.status === 404) {
-      throw new AiProviderError("Sağlayıcı seçilen modeli tanımıyor.", 502);
+      throw new AiProviderError(UNKNOWN_MODEL, 502);
     }
     throw new AiProviderError(
       `Sağlayıcı hata döndürdü (${response.status}).`,
@@ -529,7 +536,7 @@ async function listAnthropic(apiKey: string): Promise<string[]> {
     for await (const model of client.models.list({ limit: 100 })) ids.push(model.id);
   } catch (error) {
     if (error instanceof Anthropic.AuthenticationError) {
-      throw new AiProviderError("Sağlayıcı tanımlı API anahtarını reddetti.", 502);
+      throw new AiProviderError(KEY_REFUSED, 502);
     }
     throw new AiProviderError("Sağlayıcının model listesi alınamadı.", 502);
   }
@@ -583,6 +590,13 @@ async function listOllama(baseUrl: string): Promise<string[]> {
     .sort();
 }
 
+const LISTERS: Record<AiProvider, (credentials: { apiKey: string; baseUrl: string }) => Promise<string[]>> = {
+  anthropic: ({ apiKey }) => listAnthropic(apiKey),
+  openai: ({ apiKey }) => listOpenAi(apiKey),
+  gemini: ({ apiKey }) => listGemini(apiKey),
+  ollama: ({ baseUrl }) => listOllama(baseUrl),
+};
+
 /**
  * The models a configured provider offers, asked of the provider itself so the
  * menu never names one the key cannot use. Kept for a few minutes; a failure
@@ -597,14 +611,7 @@ export async function listModels(backends: AiBackends, provider: AiProvider): Pr
   const cached = modelLists.get(cacheKey);
   if (cached && Date.now() - cached.at < MODEL_LIST_TTL_MS) return cached.models;
 
-  const models =
-    provider === "anthropic"
-      ? await listAnthropic(credentials.apiKey)
-      : provider === "openai"
-        ? await listOpenAi(credentials.apiKey)
-        : provider === "gemini"
-          ? await listGemini(credentials.apiKey)
-          : await listOllama(credentials.baseUrl);
+  const models = await LISTERS[provider](credentials);
   modelLists.set(cacheKey, { at: Date.now(), models });
   return models;
 }

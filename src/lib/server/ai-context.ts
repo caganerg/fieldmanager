@@ -12,7 +12,13 @@ import {
   treatmentsForField,
   type ProtectionLog,
 } from "@/lib/protection";
-import { byNewestHarvest, yieldPerDecare, type HarvestLog } from "@/lib/harvest";
+import {
+  byNewestHarvest,
+  summarizeHarvests,
+  yieldPerDecare,
+  type FieldHarvestSummary,
+  type HarvestLog,
+} from "@/lib/harvest";
 import { readDocument } from "@/lib/server/data-store";
 import type { AssistantTopic } from "@/lib/ai";
 import {
@@ -75,20 +81,16 @@ function yieldText(totalKg: number, areaSqm: number): string {
  * the average over all of them. Two numbers per field is what "which field
  * does best" needs, and the detail stays with the harvest topic.
  */
-function yieldSummary(logs: HarvestLog[]): string {
-  if (logs.length === 0) return "";
-  const latest = logs[0];
-  const parts = [`last yield: ${yieldText(latest.totalKg, latest.areaSqm) || "not recorded"} (${latest.date || "undated"})`];
-  if (logs.length > 1) {
-    const totalKg = logs.reduce((sum, log) => sum + log.totalKg, 0);
-    const areaSqm = logs.reduce((sum, log) => sum + log.areaSqm, 0);
-    const average = yieldText(totalKg, areaSqm);
-    if (average) parts.push(`average ${average} over ${logs.length} harvests`);
+function yieldSummary({ logs, last, averageYield }: FieldHarvestSummary): string {
+  if (!last) return "";
+  const parts = [`last yield: ${yieldText(last.totalKg, last.areaSqm) || "not recorded"} (${last.date || "undated"})`];
+  if (logs.length > 1 && averageYield !== null) {
+    parts.push(`average ${number(averageYield)} kg/da over ${logs.length} harvests`);
   }
   return parts.join(", ");
 }
 
-function describeField(field: StoredField, groupName: string, harvests: HarvestLog[] = []): string {
+function describeField(field: StoredField, groupName: string, harvests: FieldHarvestSummary): string {
   const parts = [`${field.name} (${decares(field)})`];
   if (field.cropType) parts.push(`crop: ${field.cropType}`);
   if (groupName) parts.push(`group: ${groupName}`);
@@ -178,8 +180,13 @@ function section(title: string, lines: string[], emptyNote: string): string {
  * which is also what the dialog shows. Which records are a field's own is
  * `fertilizerLogsForField`'s to say.
  */
+/** The name each field has now, by id, for records that outlived a rename. */
+function fieldNames(document: StoredDocument): Map<string, string> {
+  return new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+}
+
 function fertilizerLogsFor(document: StoredDocument, field: StoredField | undefined): string[] {
-  const names = new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+  const names = fieldNames(document);
   const logs = field ? fertilizerLogsForField(document.fertilizerLogs, field) : document.fertilizerLogs;
   return logs
     .slice(0, MAX_FERTILIZER_LOGS)
@@ -195,12 +202,12 @@ function analysesFor(document: StoredDocument, field: StoredField | undefined): 
 
 /** The field's harvests newest first, or the whole farm's with no field. */
 function harvestsFor(document: StoredDocument, field: StoredField | undefined): HarvestLog[] {
-  const logs = document.harvestLogs ?? [];
+  const logs = document.harvestLogs;
   return (field ? logs.filter((log) => log.fieldId === field.id) : [...logs]).sort(byNewestHarvest);
 }
 
 function harvestLines(document: StoredDocument, field: StoredField | undefined, limit: number): string[] {
-  const names = new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+  const names = fieldNames(document);
   return harvestsFor(document, field)
     .slice(0, limit)
     .map((log) => describeHarvestLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
@@ -214,7 +221,7 @@ function fieldRegister(document: StoredDocument): string[] {
       describeField(
         field,
         field.groupId ? groupNames.get(field.groupId) || "" : "",
-        harvestsFor(document, field)
+        summarizeHarvests(document.harvestLogs, field.id)
       )
     );
 }
@@ -378,7 +385,7 @@ export async function buildSystemPrompt(
 
   if (topic === "general") {
     records.push(
-      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- harvest records: ${(document.harvestLogs ?? []).length}`
+      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- harvest records: ${document.harvestLogs.length}`
     );
   }
 
