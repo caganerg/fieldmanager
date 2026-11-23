@@ -139,7 +139,7 @@ export default function AccountDialog({
       return;
     }
     onDone?.(
-      editing ? `"${input.name}" updated.` : `"${input.name}" added to the team.`
+      (editing ? t.team.personUpdated : t.team.personAdded).replace("{name}", form.name.trim())
     );
     onOpenChange(false);
   };
@@ -154,7 +154,7 @@ export default function AccountDialog({
       setError(result.error);
       return;
     }
-    onDone?.(`"${account.name}" removed.`);
+    onDone?.(t.team.personRemoved.replace("{name}", account.name));
     onOpenChange(false);
   };
 

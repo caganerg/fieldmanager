@@ -113,7 +113,7 @@ export default function UsersPage() {
       return;
     }
     setActionError(null);
-    showNotice(`"${account.name}" removed.`);
+    showNotice(t.team.personRemoved.replace("{name}", account.name));
   };
 
   if (!ready || status === "guest") {

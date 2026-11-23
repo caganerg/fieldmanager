@@ -468,6 +468,10 @@ export const t = {
     recentActivity: "Son işlemler",
     clearActivity: "İşlem günlüğünü temizle",
     confirmRemove: "\"{name}\" ekipten çıkarılsın mı? Bu işlem geri alınamaz.",
+    // Shown after the change and, from the team panel, written to the activity log.
+    personAdded: "\"{name}\" ekibe eklendi",
+    personUpdated: "\"{name}\" güncellendi",
+    personRemoved: "\"{name}\" ekipten çıkarıldı",
     nameRequired: "Ad gereklidir.",
     password: "Parola",
     formHintAdmin: "Profil, rol, tarla erişimi ve bu kişi giriş yapacaksa kullanıcı adı ile parola.",
