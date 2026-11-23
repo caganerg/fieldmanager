@@ -131,7 +131,6 @@ export const t = {
   coordinateData: "Koordinat verisi",
   pointsDrawn: "köşe noktası çizildi.",
   drawingActive: "Haritada tarla çiziliyor…",
-  mapView: "Harita",
   weatherTitle: "Hava durumu",
 
   mapIntersectError: "Kesişen çizgiler çizilemez.",
@@ -217,7 +216,6 @@ export const t = {
     disclaimer: "Bu bir yönlendirmedir, reçete değildir; ziraat mühendisinize danışın.",
     failed: "Asistan yanıt veremedi. Lütfen yeniden deneyin.",
     unconfigured: "Asistan bu sunucuda henüz etkin değil.",
-    retry: "Yeniden dene",
 
     // The model and effort, chosen by an administrator.
     modelLabel: "Model",
@@ -228,9 +226,7 @@ export const t = {
     modelsLoading: "Modeller yükleniyor…",
     modelsFailed: "Model listesi alınamadı.",
     modelListError: "liste alınamadı",
-    modelSaving: "Kaydediliyor…",
     modelSaveFailed: "Ayar kaydedilemedi.",
-    modelAdminOnly: "Modeli yalnızca yönetici değiştirebilir.",
     modelNoneConfigured: "Sunucuda tanımlı bir sağlayıcı yok.",
     effortIgnored: "model eforu desteklemedi, eforsuz yanıtladı",
     effortOllamaSlow: "Ollama'da efor, düşünmeyi açar; işlemcide yanıt dakikalar sürebilir.",
@@ -251,7 +247,6 @@ export const t = {
   // Crop protection module
   protection: {
     addTitle: "Uygulama kaydı",
-    historyTitle: "Uygulama geçmişi",
     needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsAgent: "Kaydetmeden önce uygulanan ürünü girin.",
     save: "Kaydı ekle",
@@ -355,7 +350,6 @@ export const t = {
     nextBeforeDate: "Sonraki sulama bu tarihten önce olamaz.",
     delete: "Kaydı sil",
     totalArea: "Toplam sulanan",
-    totalWater: "Kullanılan su",
     depth: "Derinlik",
     overdue: "{n} gün gecikti",
     dueToday: "Bugün",
@@ -422,12 +416,7 @@ export const t = {
     needsValue: "Kaydetmeden önce en az bir ölçüm girin.",
     save: "Analizi kaydet",
     delete: "Analizi sil",
-    showDetail: "Tüm değerleri göster",
-    hideDetail: "Değerleri gizle",
-    notMeasured: "Ölçülmedi",
-    sampledOn: "Numune tarihi",
     micronutrients: "Mikro besinler (isteğe bağlı)",
-    sampleInfo: "Numune bilgileri",
     macroTitle: "Temel değerler",
 
     sampleDate: "Numune tarihi",
