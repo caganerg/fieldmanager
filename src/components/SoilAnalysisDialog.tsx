@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Plus, Trash2, ChevronDown, FlaskConical, CalendarDays, MessageSquareText } from "lucide-react";
+import { Activity, Plus, ChevronDown, FlaskConical, CalendarDays } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { type FieldPolygon } from "@/components/Map";
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { useAssistant } from "@/components/AssistantProvider";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
 import SoilReadingTile from "@/components/SoilReadingTile";
 import {
   SOIL_PARAMETERS,
@@ -35,9 +35,6 @@ import { formatDay } from "@/lib/utils";
 
 const MACRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "macro");
 const MICRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "micro");
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 interface SoilAnalysisDialogProps {
   open: boolean;
@@ -121,7 +118,6 @@ export default function SoilAnalysisDialog({
 }: SoilAnalysisDialogProps) {
   // Analyses belong to the fields, so they live in the server-backed store.
   const { soilAnalyses: analyses, setSoilAnalyses: setAnalyses, canEdit } = useFieldData();
-  const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState<SoilDraft>(() => createDraft(""));
   const [showMicro, setShowMicro] = useState(false);
@@ -193,20 +189,7 @@ export default function SoilAnalysisDialog({
 
         <div className="space-y-4 py-2">
           {/* The same assistant the tool bar opens, pointed at this report. */}
-          <button
-            type="button"
-            onClick={() =>
-              openAssistant({
-                topic: "soil",
-                fieldId: draft.fieldId,
-                fieldName: fields.find((field) => field.id === draft.fieldId)?.name ?? "",
-              })
-            }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {t.assistant.ask}
-          </button>
+          <AskAssistantButton topic="soil" fieldId={draft.fieldId} fields={fields} />
 
           {/* Latest reading for the chosen field, so the form opens with context */}
           {latest && (
@@ -241,22 +224,7 @@ export default function SoilAnalysisDialog({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="space-y-1 col-span-2 sm:col-span-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-                <select
-                  className={SELECT_CLASS}
-                  value={draft.fieldId}
-                  disabled={!hasFields}
-                  onChange={(event) => set("fieldId", event.target.value)}
-                >
-                  {hasFields ? (
-                    fields.map((field) => (
-                      <option key={field.id} value={field.id}>
-                        {field.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">{t.logNoFields}</option>
-                  )}
-                </select>
+                <FieldSelect fields={fields} value={draft.fieldId} onChange={(fieldId) => set("fieldId", fieldId)} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.soil.sampleDate}</Label>
@@ -428,17 +396,7 @@ export default function SoilAnalysisDialog({
                             );
                           })}
                           {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setAnalyses((prev) => prev.filter((item) => item.id !== analysis.id))
-                              }
-                              title={t.soil.delete}
-                              aria-label={t.soil.delete}
-                              className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <RowDeleteButton label={t.soil.delete} onClick={() => setAnalyses((prev) => prev.filter((item) => item.id !== analysis.id))} />
                           )}
                         </span>
                       </div>

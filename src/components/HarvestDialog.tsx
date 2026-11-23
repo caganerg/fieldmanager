@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, MessageSquareText, Trash2, TrendingUp } from "lucide-react";
+import { CalendarClock, TrendingUp } from "lucide-react";
 import { t } from "@/lib/translations";
 import { formatDay } from "@/lib/utils";
 import { formatArea, formatDecares } from "@/lib/irrigation";
@@ -15,8 +15,8 @@ import {
 } from "@/lib/harvest";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
+import { AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
 import HarvestEntry from "@/components/HarvestEntry";
-import { useAssistant } from "@/components/AssistantProvider";
 import {
   Dialog,
   DialogContent,
@@ -25,9 +25,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 interface HarvestDialogProps {
   open: boolean;
@@ -53,7 +50,6 @@ export default function HarvestDialog({
   selectedFieldId,
 }: HarvestDialogProps) {
   const { harvestLogs: logs, setHarvestLogs: setLogs, canEdit } = useFieldData();
-  const { openAssistant } = useAssistant();
   const [fieldId, setFieldId] = useState("");
 
   // Each opening aims at whatever field is selected now.
@@ -93,35 +89,11 @@ export default function HarvestDialog({
         <div className="space-y-4 py-2">
           {/* The same assistant the tool bar opens, pointed at this field's
               harvests and what went into the field before them. */}
-          <button
-            type="button"
-            onClick={() =>
-              openAssistant({ topic: "harvest", fieldId, fieldName: field?.name ?? "" })
-            }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {t.assistant.ask}
-          </button>
+          <AskAssistantButton topic="harvest" fieldId={fieldId} fields={fields} />
 
           <div className="space-y-1">
             <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-            <select
-              className={SELECT_CLASS}
-              value={fieldId}
-              disabled={fields.length === 0}
-              onChange={(event) => setFieldId(event.target.value)}
-            >
-              {fields.length > 0 ? (
-                fields.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))
-              ) : (
-                <option value="">{t.logNoFields}</option>
-              )}
-            </select>
+            <FieldSelect fields={fields} value={fieldId} onChange={setFieldId} />
           </div>
 
           {summary.last && (
@@ -231,15 +203,7 @@ export default function HarvestDialog({
                           {value === null ? "—" : formatYield(value)}
                         </span>
                         {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))}
-                            title={t.harvest.delete}
-                            aria-label={t.harvest.delete}
-                            className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <RowDeleteButton label={t.harvest.delete} onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))} />
                         )}
                       </div>
                     </div>

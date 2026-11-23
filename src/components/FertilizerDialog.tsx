@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Activity, CalendarDays, FlaskConical, Plus, MessageSquareText, Trash2 } from "lucide-react";
+import { Activity, CalendarDays, FlaskConical, Plus } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { type FieldPolygon } from "@/components/Map";
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { useAssistant } from "@/components/AssistantProvider";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
 import SoilReadingTile from "@/components/SoilReadingTile";
 import {
   SOIL_INORGANIC_KEYS,
@@ -27,9 +27,6 @@ import {
 import { formatDay } from "@/lib/utils";
 import { FERTILIZER_PRESETS, fertilizerTypeKey } from "@/lib/field-data";
 import FertilizerTypesSection from "@/components/FertilizerTypesSection";
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 // The option that turns the type list into a text box. Not a product name a
 // record could carry: a type is never stored empty, and this one is reserved.
@@ -58,7 +55,6 @@ export default function FertilizerDialog({
     soilAnalyses,
     canEdit,
   } = useFieldData();
-  const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState({
     fieldId: "",
@@ -159,20 +155,7 @@ export default function FertilizerDialog({
           {/* The same assistant the tool bar opens, pointed at this field and
               this topic — so the question arrives with the readings below it
               already in front of the model. */}
-          <button
-            type="button"
-            onClick={() =>
-              openAssistant({
-                topic: "fertilizer",
-                fieldId: draft.fieldId,
-                fieldName: fields.find((field) => field.id === draft.fieldId)?.name ?? "",
-              })
-            }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {t.assistant.ask}
-          </button>
+          <AskAssistantButton topic="fertilizer" fieldId={draft.fieldId} fields={fields} />
 
           {/* What the soil already holds. A dosage picked without it is a guess,
               so it sits above the form rather than behind the soil module. */}
@@ -247,22 +230,7 @@ export default function FertilizerDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-                <select
-                  className={SELECT_CLASS}
-                  value={draft.fieldId}
-                  disabled={!hasFields}
-                  onChange={(event) => setDraft({ ...draft, fieldId: event.target.value })}
-                >
-                  {hasFields ? (
-                    fields.map((field) => (
-                      <option key={field.id} value={field.id}>
-                        {field.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">{t.logNoFields}</option>
-                  )}
-                </select>
+                <FieldSelect fields={fields} value={draft.fieldId} onChange={(fieldId) => setDraft({ ...draft, fieldId })} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -385,17 +353,7 @@ export default function FertilizerDialog({
                       </span>
                       <span className="text-zinc-400">{formatDay(log.date)}</span>
                       {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFertilizerLogs((prev) => prev.filter((l) => l.id !== log.id))
-                          }
-                          title={t.fertilizer.delete}
-                          aria-label={t.fertilizer.delete}
-                          className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <RowDeleteButton label={t.fertilizer.delete} onClick={() => setFertilizerLogs((prev) => prev.filter((l) => l.id !== log.id))} />
                       )}
                     </div>
                   </div>

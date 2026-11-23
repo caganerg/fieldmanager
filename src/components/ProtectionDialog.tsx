@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Bug, CalendarClock, CalendarDays, Check, Plus, MessageSquareText, Trash2 } from "lucide-react";
+import { Bug, CalendarClock, CalendarDays, Check, Plus } from "lucide-react";
 
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { useAssistant } from "@/components/AssistantProvider";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
 import {
   PROTECTION_METHODS,
   PROTECTION_STATUSES,
@@ -36,9 +36,6 @@ import {
   type ProtectionMethod,
 } from "@/lib/protection";
 import { formatDay } from "@/lib/utils";
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 interface ProtectionDialogProps {
   open: boolean;
@@ -119,15 +116,7 @@ function TreatmentList({
                   </button>
                 )}
                 {onDelete && (
-                  <button
-                    type="button"
-                    onClick={() => onDelete(log.id)}
-                    title={t.protection.delete}
-                    aria-label={t.protection.delete}
-                    className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <RowDeleteButton label={t.protection.delete} onClick={() => onDelete(log.id)} />
                 )}
               </div>
             </div>
@@ -145,7 +134,6 @@ export default function ProtectionDialog({
   selectedFieldId,
 }: ProtectionDialogProps) {
   const { protectionLogs, setProtectionLogs, canEdit } = useFieldData();
-  const { openAssistant } = useAssistant();
 
   const [draft, setDraft] = useState<ProtectionDraft>(() => createDraft(""));
   const [error, setError] = useState<string | null>(null);
@@ -239,20 +227,7 @@ export default function ProtectionDialog({
         <div className="space-y-4 py-2">
           {/* The same assistant the tool bar opens, pointed at this field's
               treatments — so a question arrives with the history below it. */}
-          <button
-            type="button"
-            onClick={() =>
-              openAssistant({
-                topic: "protection",
-                fieldId: draft.fieldId,
-                fieldName: fields.find((field) => field.id === draft.fieldId)?.name ?? "",
-              })
-            }
-            className="w-full flex items-center justify-center gap-1.5 text-[11px] font-medium py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-900/60 bg-zinc-50/60 dark:bg-zinc-950/30 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-950/60 transition-colors cursor-pointer"
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {t.assistant.ask}
-          </button>
+          <AskAssistantButton topic="protection" fieldId={draft.fieldId} fields={fields} />
 
           {/* The next thing due on this field, which is the one a plan exists
               to be looked at for. */}
@@ -341,22 +316,7 @@ export default function ProtectionDialog({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-                <select
-                  className={SELECT_CLASS}
-                  value={draft.fieldId}
-                  disabled={!hasFields}
-                  onChange={(event) => set("fieldId", event.target.value)}
-                >
-                  {hasFields ? (
-                    fields.map((field) => (
-                      <option key={field.id} value={field.id}>
-                        {field.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">{t.logNoFields}</option>
-                  )}
-                </select>
+                <FieldSelect fields={fields} value={draft.fieldId} onChange={(fieldId) => set("fieldId", fieldId)} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">

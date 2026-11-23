@@ -6,10 +6,8 @@ import { ChevronDown, Cpu, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { AI_EFFORTS, type AiEffort, type AiProvider } from "@/lib/ai";
 import { t } from "@/lib/translations";
+import { SELECT_CLASS } from "@/components/RecordControls";
 import { useAssistantModels, useAssistantSettings } from "@/lib/use-assistant-settings";
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 // One select carries both halves of a choice. Model names hold colons and
 // slashes but never a line break, so that is what separates them.

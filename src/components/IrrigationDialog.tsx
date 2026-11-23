@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Droplets, Maximize2, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Droplets, Maximize2, Plus } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { getPolygonArea } from "@/lib/geo";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
+import { SELECT_CLASS, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
 import {
   IRRIGATION_METHODS,
   addDays,
@@ -36,9 +37,6 @@ import {
 } from "@/lib/irrigation";
 import { draftNumber } from "@/lib/records";
 import { formatDay } from "@/lib/utils";
-
-const SELECT_CLASS =
-  "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
 // Offsets for the "next irrigation" shortcuts: roughly the intervals a drip or
 // sprinkler rotation actually runs on, so the common case is one click.
@@ -242,22 +240,7 @@ export default function IrrigationDialog({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-                <select
-                  className={SELECT_CLASS}
-                  value={draft.fieldId}
-                  disabled={!hasFields}
-                  onChange={(event) => chooseField(event.target.value)}
-                >
-                  {hasFields ? (
-                    fields.map((field) => (
-                      <option key={field.id} value={field.id}>
-                        {field.name}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">{t.logNoFields}</option>
-                  )}
-                </select>
+                <FieldSelect fields={fields} value={draft.fieldId} onChange={chooseField} />
               </div>
 
               <div className="space-y-1">
@@ -466,15 +449,7 @@ export default function IrrigationDialog({
                           )}
                         </span>
                         {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))}
-                            title={t.irrigation.delete}
-                            aria-label={t.irrigation.delete}
-                            className="p-1 rounded-md text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <RowDeleteButton label={t.irrigation.delete} onClick={() => setLogs((prev) => prev.filter((item) => item.id !== log.id))} />
                         )}
                       </div>
                     </div>
