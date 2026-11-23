@@ -153,6 +153,14 @@ export const ROLE_DESCRIPTIONS: Record<AccountRole, string> = {
   viewer: "Hiçbir şeyi değiştirmeden tarla sınırlarını ve durum bilgilerini izler.",
 };
 
+/** The bordered role badge beside a name, in the team panel and on the Users page. */
+export const ROLE_BADGES: Record<AccountRole, string> = {
+  admin: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
+  agronomist: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
+  operator: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+  viewer: "bg-zinc-100 text-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800",
+};
+
 export const ROLE_COLORS: Record<AccountRole, string> = {
   admin: "bg-brand-600 text-white",
   agronomist: "bg-brand-600 text-white",

@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import {
   ACCOUNT_ROLES,
   ROLE_ACCESS,
+  ROLE_BADGES,
   ROLE_COLORS,
   ROLE_SHORT_TITLES,
   ROLE_TITLES,
@@ -41,13 +42,6 @@ import { useAccounts } from "@/lib/use-accounts";
  * use if they have one — read through `useAccounts`, so a change made here
  * shows up in the panel and the other way round.
  */
-
-const ROLE_BADGE: Record<string, string> = {
-  admin: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
-  agronomist: "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800",
-  operator: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-  viewer: "bg-zinc-100 text-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800",
-};
 
 function formatDate(value?: string): string {
   if (!value) return t.neverSignedIn;
@@ -193,7 +187,7 @@ export default function UsersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   {user && (
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE[user.role]}`}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[user.role]}`}
                     >
                       {ROLE_TITLES[user.role]}
                     </span>
@@ -291,7 +285,7 @@ export default function UsersPage() {
                           </span>
                         )}
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE[account.role]}`}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[account.role]}`}
                         >
                           {ROLE_SHORT_TITLES[account.role]}
                         </span>
@@ -359,7 +353,7 @@ export default function UsersPage() {
                 <dt className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-100">
                   {ROLE_TITLES[role]}
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGE[role]}`}
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[role]}`}
                   >
                     {accounts.filter((account) => account.role === role).length}
                   </span>

@@ -33,6 +33,7 @@ import { type FieldPolygon } from "@/components/Map";
 import {
   ACCOUNT_ROLES,
   ROLE_ACCESS,
+  ROLE_BADGES,
   ROLE_COLORS,
   ROLE_DESCRIPTIONS,
   ROLE_SHORT_TITLES,
@@ -74,19 +75,6 @@ function formatRelativeTime(timestamp: number): string {
   if (diffSec < 86400) return t.activity.hoursAgo.replace("{n}", String(Math.floor(diffSec / 3600)));
   if (diffSec < 172800) return t.activity.yesterday;
   return new Date(timestamp).toLocaleDateString("tr-TR", { month: "short", day: "numeric" });
-}
-
-function roleBadgeStyle(role: AccountRole): string {
-  switch (role) {
-    case "admin":
-      return "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800";
-    case "agronomist":
-      return "bg-brand-100 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border-brand-200 dark:border-brand-800";
-    case "operator":
-      return "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800";
-    case "viewer":
-      return "bg-zinc-100 text-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800";
-  }
 }
 
 const ROLE_CARD_STYLES: Record<AccountRole, { box: string; title: string; pill: string; icon: typeof ShieldCheck }> = {
@@ -263,9 +251,7 @@ export default function UsersMenu({
                     </h4>
                     {user && (
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${roleBadgeStyle(
-                          user.role
-                        )}`}
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${ROLE_BADGES[user.role]}`}
                       >
                         {ROLE_SHORT_TITLES[user.role]}
                       </span>
@@ -434,9 +420,7 @@ export default function UsersMenu({
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
                               <span
-                                className={`text-[10px] font-medium px-1.5 rounded border ${roleBadgeStyle(
-                                  account.role
-                                )}`}
+                                className={`text-[10px] font-medium px-1.5 rounded border ${ROLE_BADGES[account.role]}`}
                               >
                                 {ROLE_SHORT_TITLES[account.role]}
                               </span>
