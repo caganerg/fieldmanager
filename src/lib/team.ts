@@ -20,6 +20,7 @@ export const ACTIVITY_TYPES = [
   "field_edit",
   "field_delete",
   "group_add",
+  "group_delete",
   "user_add",
   "user_edit",
   "import",

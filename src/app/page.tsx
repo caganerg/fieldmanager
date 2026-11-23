@@ -260,7 +260,7 @@ function Dashboard() {
     if (selectedGroupId === id) {
       setSelectedGroupId(null);
     }
-    addActivity(t.activity.deletedGroup.replace("{name}", targetGroup?.name || id), "group_add");
+    addActivity(t.activity.deletedGroup.replace("{name}", targetGroup?.name || id), "group_delete");
   };
 
   const handleRenameGroup = (id: string, newName: string) => {

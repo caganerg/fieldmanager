@@ -1,0 +1,31 @@
+{
+  "function": "sanitizeData",
+  "$comment": "Each thing the activity log records keeps its own type, which is what picks the icon beside it. Deleting a group used to be written as group_add, so the log showed a deletion with the icon for a group being created.",
+  "cases": [
+    {
+      "name": "a group deletion keeps its own type beside the others",
+      "input": {
+        "activities": [
+          { "id": "act-3", "user": "Ayşe", "action": "Grup silindi: Ova", "timestamp": 1788000003000, "type": "group_delete" },
+          { "id": "act-2", "user": "Ayşe", "action": "Grup oluşturuldu: Ova", "timestamp": 1788000002000, "type": "group_add" },
+          { "id": "act-1", "user": "Ayşe", "action": "Tarla silindi: Kuzey", "timestamp": 1788000001000, "type": "field_delete" }
+        ]
+      },
+      "expected": {
+        "fields": [],
+        "groups": [],
+        "soilAnalyses": [],
+        "irrigationLogs": [],
+        "fertilizerLogs": [],
+        "fertilizerTypes": [],
+        "protectionLogs": [],
+        "harvestLogs": [],
+        "activities": [
+          { "id": "act-3", "user": "Ayşe", "action": "Grup silindi: Ova", "timestamp": 1788000003000, "type": "group_delete" },
+          { "id": "act-2", "user": "Ayşe", "action": "Grup oluşturuldu: Ova", "timestamp": 1788000002000, "type": "group_add" },
+          { "id": "act-1", "user": "Ayşe", "action": "Tarla silindi: Kuzey", "timestamp": 1788000001000, "type": "field_delete" }
+        ]
+      }
+    }
+  ]
+}

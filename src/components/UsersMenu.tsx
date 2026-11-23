@@ -109,6 +109,7 @@ function activityIcon(type?: ActivityItem["type"]) {
     case "field_add":
       return { icon: Plus, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
     case "field_delete":
+    case "group_delete":
       return { icon: Trash2, color: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60" };
     case "field_edit":
       return { icon: Edit, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
