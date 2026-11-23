@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { type SessionUser } from "@/lib/auth";
+import { readError } from "@/lib/http";
 import { t } from "@/lib/translations";
 
 /**
@@ -51,11 +52,6 @@ export function useAuth(): AuthContextValue {
   const value = useContext(AuthContext);
   if (!value) throw new Error("useAuth must be used inside <AuthProvider>.");
   return value;
-}
-
-async function readError(response: Response, fallback: string): Promise<string> {
-  const body = await response.json().catch(() => null);
-  return (body && typeof body.error === "string" && body.error) || fallback;
 }
 
 interface SessionAnswer {

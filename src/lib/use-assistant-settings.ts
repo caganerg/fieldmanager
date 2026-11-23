@@ -3,6 +3,7 @@
 import useSWR from "swr";
 
 import type { AiEffort, AiModelGroup, AiProvider, AssistantSettings } from "@/lib/ai";
+import { readError } from "@/lib/http";
 import { t } from "@/lib/translations";
 
 /**
@@ -16,11 +17,6 @@ import { t } from "@/lib/translations";
 
 const SETTINGS = "/api/ai/settings";
 const MODELS = "/api/ai/models";
-
-async function readError(response: Response, fallback: string): Promise<string> {
-  const body = await response.json().catch(() => null);
-  return (body && typeof body.error === "string" && body.error) || fallback;
-}
 
 async function fetchSettings(url: string): Promise<AssistantSettings> {
   const response = await fetch(url, { cache: "no-store" });

@@ -26,6 +26,7 @@ import {
   type StoredField,
 } from "@/lib/field-data";
 import { createFreshnessCheck } from "@/lib/freshness";
+import { readError } from "@/lib/http";
 import { settersFor } from "@/lib/read-only";
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
 import { type SoilAnalysis } from "@/lib/soil";
@@ -273,8 +274,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
           return;
         }
         if (!response.ok) {
-          const body = await response.json().catch(() => null);
-          throw new Error(body?.error || t.serverResponded.replace("{status}", String(response.status)));
+          throw new Error(
+            await readError(response, t.serverResponded.replace("{status}", String(response.status)))
+          );
         }
         const document = (await response.json()) as StoredDocument;
         if (cancelled) return;
@@ -450,12 +452,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         if (response.status === 401 || response.status === 403) {
           // Signed out, or demoted to read-only, since the last write.
           await refreshSession();
-          const errorBody = await response.json().catch(() => null);
-          setError(
-            typeof errorBody?.error === "string"
-              ? errorBody.error
-              : t.sessionEnded
-          );
+          setError(await readError(response, t.sessionEnded));
           setStatus("error");
           return "failed";
         }
@@ -473,8 +470,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         }
 
         if (!response.ok) {
-          const errorBody = await response.json().catch(() => null);
-          throw new Error(errorBody?.error || t.serverResponded.replace("{status}", String(response.status)));
+          throw new Error(
+            await readError(response, t.serverResponded.replace("{status}", String(response.status)))
+          );
         }
 
         const document = (await response.json()) as StoredDocument;

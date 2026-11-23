@@ -3,6 +3,7 @@
 import useSWR from "swr";
 
 import { type AccountRole, type PublicAccount } from "@/lib/auth";
+import { readError } from "@/lib/http";
 import { t } from "@/lib/translations";
 
 /**
@@ -15,11 +16,6 @@ import { t } from "@/lib/translations";
  */
 
 const ENDPOINT = "/api/accounts";
-
-async function readError(response: Response, fallback: string): Promise<string> {
-  const body = await response.json().catch(() => null);
-  return (body && typeof body.error === "string" && body.error) || fallback;
-}
 
 async function fetcher(url: string): Promise<PublicAccount[]> {
   const response = await fetch(url, { cache: "no-store" });

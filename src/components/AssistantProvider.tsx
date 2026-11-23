@@ -10,6 +10,7 @@ import {
   type AssistantReply,
   type AssistantTopic,
 } from "@/lib/ai";
+import { errorMessage } from "@/lib/http";
 import { t } from "@/lib/translations";
 
 /**
@@ -158,8 +159,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
           const payload = await response.json().catch(() => null);
           if (!isCurrent()) return;
           if (!response.ok || !payload || typeof payload.reply !== "string") {
-            const message =
-              payload && typeof payload.error === "string" ? payload.error : t.assistant.failed;
+            const message = errorMessage(payload, t.assistant.failed);
             setUnconfigured(Boolean(payload?.unconfigured));
             setError(message);
             return;
