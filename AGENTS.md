@@ -51,12 +51,19 @@ before they are run. Do not add one back.
 ### Two TypeScripts, on purpose
 
 `bun run typecheck` runs TypeScript 7 from the `typescript-7` alias. The
-`typescript` package stays on 6.0.x because two tools need the JavaScript
-compiler API that TypeScript 7 no longer ships: `next build` looks for
-`typescript/lib/typescript.js` and, not finding it, tries to install the package
-with npm, and `typescript-eslint` refuses to load on 7 at all. Do not move
-`typescript` to 7 until both support it. Keep it inside the `<6.1.0` range
+`typescript` package stays on 6.0.x because `typescript-eslint`, which
+`eslint-config-next` loads, needs the JavaScript compiler API that TypeScript 7
+no longer ships: on 7, `bun run lint` stops with "typescript-eslint does not
+support TS 7.0". Do not move `typescript` to 7 until it does; its support is
+tracked in typescript-eslint issue #10940. Keep it inside the `<6.1.0` range
 `typescript-eslint` allows, which is why it is pinned with `~`.
+
+`next build` is no longer a reason. Since Next.js 16.5 it type-checks through
+the project's `tsc` CLI by default (`experimental.useTypeScriptCli`) rather
+than looking for `typescript/lib/typescript.js`, and a build with `typescript`
+on 7.0.2 has been verified to pass. Do not set that option to `false`. Once
+`typescript-eslint` supports 7, the move is `typescript` to 7 and the
+`typescript-7` alias removed, with `typecheck` pointed back at `tsc`.
 
 `tsconfig.json` names `types` because TypeScript 6 stopped including every
 `@types` package by default; without it `bun:test` does not resolve.
