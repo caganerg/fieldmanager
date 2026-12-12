@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
 import SoilReadingTile from "@/components/SoilReadingTile";
 import {
   SOIL_PARAMETERS,
@@ -36,7 +36,7 @@ import { formatDay } from "@/lib/utils";
 const MACRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "macro");
 const MICRO_PARAMETERS = SOIL_PARAMETERS.filter((parameter) => parameter.group === "micro");
 
-interface SoilAnalysisDialogProps {
+interface SoilAnalysisDialogProps extends DraftProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   fields: FieldPolygon[];

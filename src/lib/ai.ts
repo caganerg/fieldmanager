@@ -108,10 +108,18 @@ export interface AssistantAsk {
   fieldId: string;
   /** The conversation so far, oldest first, ending in the new question. */
   messages: AiMessage[];
+  /** The browser's calendar day, `YYYY-MM-DD`, so "yesterday" is the farmer's. */
+  today?: string;
 }
 
 export interface AssistantReply {
   reply: string;
+  /**
+   * Records the answer proposes, for the person to check in the form and
+   * save. Always empty for an account that cannot save. See `record-draft.ts`;
+   * typed loosely here so this file stays free of the record modules.
+   */
+  drafts: unknown[];
   /** Which vendor answered. Shown to the user; never a key or an endpoint. */
   provider: AiProvider;
   model: string;

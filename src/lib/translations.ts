@@ -229,6 +229,19 @@ export const t = {
     modelSaveFailed: "Ayar kaydedilemedi.",
     modelNoneConfigured: "Sunucuda tanımlı bir sağlayıcı yok.",
     effortIgnored: "model eforu desteklemedi, eforsuz yanıtladı",
+
+    // A record the assistant proposed. It is only ever a filled-in form: the
+    // person checks it and saves it, which is why the card says so.
+    draftOpen: "Formda aç",
+    draftCheck: "Kaydedilmedi; formda kontrol edip kaydedin.",
+    draftNoField: "Tarla belirtilmedi",
+    draftToday: "bugün",
+    draftKinds: {
+      irrigation: "Sulama",
+      fertilizer: "Gübreleme",
+      protection: "Bitki koruma",
+      harvest: "Hasat",
+    },
     effortOllamaSlow: "Ollama'da efor, düşünmeyi açar; işlemcide yanıt dakikalar sürebilir.",
     providers: {
       anthropic: "Claude (Anthropic)",

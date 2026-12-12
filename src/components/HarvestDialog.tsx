@@ -11,11 +11,12 @@ import {
   formatYield,
   summarizeHarvests,
   yieldPerDecare,
+  type HarvestDraft,
   type HarvestLog,
 } from "@/lib/harvest";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
+import { AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
 import HarvestEntry from "@/components/HarvestEntry";
 import {
   Dialog,
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 
-interface HarvestDialogProps {
+interface HarvestDialogProps extends DraftProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   fields: FieldPolygon[];
@@ -48,9 +49,19 @@ export default function HarvestDialog({
   onOpenChange,
   fields,
   selectedFieldId,
+  draft: proposal,
+  onDraftApplied,
 }: HarvestDialogProps) {
   const { harvestLogs: logs, setHarvestLogs: setLogs, canEdit } = useFieldData();
   const [fieldId, setFieldId] = useState("");
+  // The assistant's draft, held for the entry form of the field it names. The
+  // count keys the form, so a second draft for the same field starts it afresh
+  // rather than landing on whatever the first left behind.
+  const [harvestDraft, setHarvestDraft] = useState<{
+    count: number;
+    fieldId: string;
+    initial: Partial<HarvestDraft>;
+  } | null>(null);
 
   // Each opening aims at whatever field is selected now.
   useEffect(() => {
@@ -58,6 +69,21 @@ export default function HarvestDialog({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFieldId(selectedFieldId || fields[0]?.id || "");
   }, [open, selectedFieldId, fields]);
+
+  // Declared after the effect above, so on an opening this one wins.
+  useEffect(() => {
+    if (proposal?.kind !== "harvest") return;
+    const target = proposal.fieldId || selectedFieldId || fields[0]?.id || "";
+    const initial: Partial<HarvestDraft> = { mode: proposal.mode };
+    if (proposal.date) initial.date = proposal.date;
+    if (proposal.crop) initial.crop = proposal.crop;
+    if (proposal.areaSqm > 0) initial.area = String(proposal.areaSqm);
+    if (proposal.amount > 0) initial.amount = String(proposal.amount);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFieldId(target);
+    setHarvestDraft((prev) => ({ count: (prev?.count ?? 0) + 1, fieldId: target, initial }));
+    onDraftApplied?.();
+  }, [proposal, selectedFieldId, fields, onDraftApplied]);
 
   const field = fields.find((item) => item.id === fieldId);
   const summary = useMemo(() => summarizeHarvests(logs, fieldId), [logs, fieldId]);
@@ -130,7 +156,11 @@ export default function HarvestDialog({
           )}
 
           {field ? (
-            <HarvestEntry key={field.id} field={field} />
+            <HarvestEntry
+              key={`${field.id}:${harvestDraft?.count ?? 0}`}
+              field={field}
+              initial={harvestDraft?.fieldId === field.id ? harvestDraft.initial : undefined}
+            />
           ) : (
             <p className="p-4 text-center text-[11px] text-rose-600 dark:text-rose-400 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
               {t.harvest.needsField}

@@ -21,6 +21,7 @@ import {
 } from "@/lib/harvest";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
+import { parseRecordDrafts } from "@/lib/record-draft";
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
 
 /**
@@ -64,6 +65,14 @@ function apply(fn: string, input: unknown): unknown {
     }
     case "sanitizeMessages":
       return sanitizeMessages(input);
+    case "parseRecordDrafts": {
+      const { reply, fields, fallbackFieldId } = input as {
+        reply: string;
+        fields: { id: string; name: string }[];
+        fallbackFieldId?: string;
+      };
+      return parseRecordDrafts(reply, fields, fallbackFieldId);
+    }
     case "normalizeUsername":
       return normalizeUsername(input);
     case "validateUsername":

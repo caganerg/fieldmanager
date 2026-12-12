@@ -6,11 +6,12 @@ import AssistantDialog from "@/components/AssistantDialog";
 import {
   isSendable,
   sanitizeMessages,
-  type AiMessage,
   type AssistantReply,
   type AssistantTopic,
 } from "@/lib/ai";
 import { errorMessage } from "@/lib/http";
+import { carryDrafts, type RecordDraft, type ThreadMessage } from "@/lib/record-draft";
+import { todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -37,8 +38,8 @@ export interface AssistantContext {
 }
 
 interface AssistantValue {
-  /** The thread so far, oldest first. */
-  messages: AiMessage[];
+  /** The thread so far, oldest first, each answer with the drafts it proposed. */
+  messages: ThreadMessage[];
   context: AssistantContext;
   pending: boolean;
   error: string | null;
@@ -58,6 +59,14 @@ interface AssistantValue {
    */
   stop: () => string;
   reset: () => void;
+  /**
+   * A draft somebody chose to open: the tool bar opens its form with it and
+   * calls `clearDraft` once the form has taken it. The assistant closes, so
+   * the form is what is in front of the person.
+   */
+  pendingDraft: RecordDraft | null;
+  openDraft: (draft: RecordDraft) => void;
+  clearDraft: () => void;
 }
 
 const GENERAL: AssistantContext = { topic: "general", fieldId: "", fieldName: "" };
@@ -73,7 +82,8 @@ export function useAssistant(): AssistantValue {
 export default function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [context, setContext] = useState<AssistantContext>(GENERAL);
-  const [messages, setMessages] = useState<AiMessage[]>([]);
+  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const [pendingDraft, setPendingDraft] = useState<RecordDraft | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unconfigured, setUnconfigured] = useState(false);
@@ -95,6 +105,13 @@ export default function AssistantProvider({ children }: { children: React.ReactN
   }, []);
 
   const closeAssistant = useCallback(() => setOpen(false), []);
+
+  const openDraft = useCallback((draft: RecordDraft) => {
+    setPendingDraft(draft);
+    setOpen(false);
+  }, []);
+
+  const clearDraft = useCallback(() => setPendingDraft(null), []);
 
   const stop = useCallback((): string => {
     const current = inFlightRef.current;
@@ -130,7 +147,9 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       const next = sanitizeMessages([...messages, { role: "user", content: question }]);
       if (!isSendable(next)) return;
 
-      setMessages(next);
+      // The drafts earlier answers proposed stay under them; sanitising
+      // rebuilt the turns as plain text.
+      setMessages(carryDrafts(messages, next));
       setPending(true);
       setError(null);
       setUnconfigured(false);
@@ -139,6 +158,7 @@ export default function AssistantProvider({ children }: { children: React.ReactN
         topic: context.topic,
         fieldId: context.fieldId,
         messages: next,
+        today: todayIso(),
       });
 
       const controller = new AbortController();
@@ -165,7 +185,13 @@ export default function AssistantProvider({ children }: { children: React.ReactN
             return;
           }
           const answer = payload as AssistantReply;
-          setMessages((prev) => [...prev, { role: "assistant", content: answer.reply }]);
+          const drafts = Array.isArray(answer.drafts) ? (answer.drafts as RecordDraft[]) : [];
+          setMessages((prev) => [
+            ...prev,
+            drafts.length > 0
+              ? { role: "assistant", content: answer.reply, drafts }
+              : { role: "assistant", content: answer.reply },
+          ]);
           setAnsweredBy(answer.model || "");
           setEffortIgnored(answer.effortIgnored === true);
         })
@@ -196,6 +222,9 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       ask,
       stop,
       reset,
+      pendingDraft,
+      openDraft,
+      clearDraft,
     }),
     [
       messages,
@@ -210,6 +239,9 @@ export default function AssistantProvider({ children }: { children: React.ReactN
       ask,
       stop,
       reset,
+      pendingDraft,
+      openDraft,
+      clearDraft,
     ]
   );
 

@@ -21,6 +21,8 @@ import {
 } from "@/lib/harvest";
 import { readDocument } from "@/lib/server/data-store";
 import type { AssistantTopic } from "@/lib/ai";
+import { DRAFT_FENCE, MAX_DRAFTS } from "@/lib/record-draft";
+import { todayIso } from "@/lib/records";
 import {
   fertilizerLogsForField,
   type FertilizerLog,
@@ -257,6 +259,44 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
 };
 
 /**
+ * How to propose a record, for an account that may save one.
+ *
+ * The model is told plainly that it cannot save: an answer saying "recorded"
+ * over a form nobody pressed save on is the one lie this feature could tell.
+ * The keys are the drafts' own (`record-draft.ts`), and the rule against
+ * guessing is the house rule again, aimed at the blanks — a blank leaves the
+ * form's default, a guess reads as something the person said. The field ids
+ * are listed because a name can be shared and an id cannot; today's date is
+ * given because "yesterday" has to become a day.
+ */
+function draftRules(document: StoredDocument, today: string): string {
+  const fields = document.fields
+    .slice(0, MAX_FIELDS_LISTED)
+    .map((field) => `- ${field.id}: ${field.name}`);
+  return [
+    "DRAFTING RECORDS",
+    "You cannot save anything. You can prepare a draft that opens the matching form filled in; the person checks it there and saves it themselves.",
+    `Only when the person asks for something to be recorded, or reports work done or planned so that it is recorded, end your reply with one block per record, exactly like this:\n\`\`\`${DRAFT_FENCE}\n{"kind":"irrigation","fieldId":"<id>","date":"YYYY-MM-DD","waterM3":250}\n\`\`\``,
+    "Kinds and their keys:",
+    `- irrigation: fieldId, date, areaSqm, waterM3, method (one of drip, sprinkler, furrow, pivot, other), nextDate`,
+    `- fertilizer: fieldId, date, type (the product as the person named it), amountKgPerDa`,
+    `- protection: fieldId, date, status (applied or planned), method (chemical or biological), agent (the product or the released organism), target, dose (text, with its unit), notes`,
+    `- harvest: fieldId, date, crop, areaSqm, and either totalKg or yieldKgPerDa`,
+    "Leave out every key the person did not give: the form fills in the rest, such as the whole field's area and today's date. Never guess a quantity, a product or a field. If it is unclear which field is meant, leave fieldId out and say so.",
+    `Above the blocks, say in one sentence what you prepared and that it has to be checked and saved in the form. Never say that a record was saved. At most ${MAX_DRAFTS} blocks.`,
+    `Today is ${today}.`,
+    fields.length > 0 ? `FIELD IDS\n${fields.join("\n")}` : "No fields have been drawn yet, so no draft can name one.",
+  ].join("\n");
+}
+
+export interface PromptOptions {
+  /** Whether the account may save records, and so may be offered drafts. */
+  drafts?: boolean;
+  /** The local day, `YYYY-MM-DD`; today on this server when left out. */
+  today?: string;
+}
+
+/**
  * Builds the system prompt for one question.
  *
  * Reads the document itself rather than taking it from the request — the point
@@ -265,7 +305,8 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
  */
 export async function buildSystemPrompt(
   topic: AssistantTopic,
-  fieldId: string
+  fieldId: string,
+  options: PromptOptions = {}
 ): Promise<string> {
   const document = await readDocument();
   const field = fieldId ? document.fields.find((candidate) => candidate.id === fieldId) : undefined;
@@ -390,5 +431,6 @@ export async function buildSystemPrompt(
   }
 
   blocks.push(`RECORDS\n\n${records.join("\n\n")}`);
+  if (options.drafts) blocks.push(draftRules(document, options.today ?? todayIso()));
   return blocks.join("\n\n");
 }

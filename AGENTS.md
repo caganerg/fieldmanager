@@ -429,6 +429,27 @@ an effort is asked once more without it, and the reply says so
 (`effortIgnored`), so a setting the model cannot use costs the setting rather
 than the answer. Do not widen that retry to other errors.
 
+The assistant can propose a record, and only propose it. Told "we watered the
+north field yesterday", it answers with a draft, and the draft opens the
+irrigation, fertilisation, crop protection or harvest form filled in; the
+person checks it and presses save. Nothing the model says is written to the
+document: a record is a measurement, and a wrong dose typed by a model would
+look like every right one. Do not add a path that saves a draft without the
+form. The model appends a fenced `record-draft` block per record rather than
+calling a tool, because a block in the text is the one shape all four adapters
+already carry; `parseRecordDrafts` in `src/lib/record-draft.ts` takes the
+blocks out of the reply and reads them, and a value the model did not give
+stays blank so the form's own default fills it — a guess would read as
+something the person said. A field is matched by id, or by a name exactly one
+field has, or not at all. The instructions go only into an editor's prompt and
+drafts only back to an editor, while the blocks are stripped for everybody, so
+a viewer never sees one as text. The day in the prompt is the browser's
+(`today` in the request), for the reason `todayIso` exists. A chosen draft
+goes through `pendingDraft` in `AssistantProvider` to `ToolsBar`, which opens
+the module and hands it the draft only once that dialog is the open one: a
+dialog mounted earlier would otherwise fill its form and then clear it as it
+opened.
+
 A question can be stopped while it is being answered. `stop()` in
 `AssistantProvider` aborts the fetch and takes the question back out of the
 thread — left in, `sanitizeMessages` would merge it into the next one — and the

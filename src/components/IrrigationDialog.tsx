@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
+import { SELECT_CLASS, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
 import {
   IRRIGATION_METHODS,
   addDays,
@@ -41,7 +41,7 @@ import { formatDay } from "@/lib/utils";
 // sprinkler rotation actually runs on, so the common case is one click.
 const NEXT_OFFSETS = [3, 7, 14] as const;
 
-interface IrrigationDialogProps {
+interface IrrigationDialogProps extends DraftProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   fields: FieldPolygon[];
@@ -64,6 +64,8 @@ export default function IrrigationDialog({
   onOpenChange,
   fields,
   selectedFieldId,
+  draft: proposal,
+  onDraftApplied,
 }: IrrigationDialogProps) {
   // The records belong to the fields, so they live in the server-backed store
   // rather than in this browser.
@@ -91,6 +93,26 @@ export default function IrrigationDialog({
     setDraft(createDraft(fieldId, areaByField.get(fieldId) ?? 0));
     setError(null);
   }, [open, selectedFieldId, fields, areaByField]);
+
+  // A draft from the assistant fills the form over the fresh one above —
+  // declared after it, so on an opening both run and this one wins. What the
+  // draft left blank keeps the form's default: the whole parcel, today, drip.
+  useEffect(() => {
+    if (proposal?.kind !== "irrigation") return;
+    const fieldId = proposal.fieldId || selectedFieldId || fields[0]?.id || "";
+    const fresh = createDraft(fieldId, areaByField.get(fieldId) ?? 0);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft({
+      ...fresh,
+      date: proposal.date || fresh.date,
+      area: proposal.areaSqm > 0 ? String(proposal.areaSqm) : fresh.area,
+      water: proposal.waterM3 > 0 ? String(proposal.waterM3) : "",
+      method: proposal.method ?? fresh.method,
+      nextDate: proposal.nextDate,
+    });
+    setError(null);
+    onDraftApplied?.();
+  }, [proposal, selectedFieldId, fields, areaByField, onDraftApplied]);
 
   const summary = useMemo(() => summarizeField(logs, draft.fieldId), [logs, draft.fieldId]);
   const plans = useMemo(() => upcomingPlans(logs), [logs]);

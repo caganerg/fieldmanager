@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
 import SoilReadingTile from "@/components/SoilReadingTile";
 import {
   SOIL_INORGANIC_KEYS,
@@ -33,7 +33,7 @@ import FertilizerTypesSection from "@/components/FertilizerTypesSection";
 // record could carry: a type is never stored empty, and this one is reserved.
 const NEW_TYPE = "\u0000new";
 
-interface FertilizerDialogProps {
+interface FertilizerDialogProps extends DraftProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   fields: FieldPolygon[];
@@ -45,6 +45,8 @@ export default function FertilizerDialog({
   onOpenChange,
   fields,
   selectedFieldId,
+  draft: proposal,
+  onDraftApplied,
 }: FertilizerDialogProps) {
   // Both the records and the analyses they are read against are field data, so
   // they come from the server-backed store rather than from this browser.
@@ -110,6 +112,27 @@ export default function FertilizerDialog({
       date: todayIso(),
     }));
   }, [open, selectedFieldId, fields]);
+
+  // A draft from the assistant, over the effect above. A product the farm
+  // already has is picked from the list whatever its spelling; one it does not
+  // have lands in the "new type" box, where saving would add it, so a new
+  // product is something the person sees being added rather than a side effect.
+  useEffect(() => {
+    if (proposal?.kind !== "fertilizer") return;
+    const known = proposal.type
+      ? typeOptions.all.find((type) => fertilizerTypeKey(type) === fertilizerTypeKey(proposal.type))
+      : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft((prev) => ({
+      ...prev,
+      fieldId: proposal.fieldId || selectedFieldId || fields[0]?.id || "",
+      date: proposal.date || todayIso(),
+      type: proposal.type ? known ?? NEW_TYPE : prev.type,
+      customType: proposal.type && !known ? proposal.type : "",
+      amount: proposal.amountKgPerDa > 0 ? String(proposal.amountKgPerDa) : prev.amount,
+    }));
+    onDraftApplied?.();
+  }, [proposal, typeOptions, selectedFieldId, fields, onDraftApplied]);
 
   // The report that describes the soil the fertiliser is going onto. Only the
   // newest one counts — an older sample was superseded by it.

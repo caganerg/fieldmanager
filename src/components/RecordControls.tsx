@@ -5,6 +5,7 @@ import { MessageSquareText, Trash2 } from "lucide-react";
 import { useAssistant } from "@/components/AssistantProvider";
 import { type FieldPolygon } from "@/components/Map";
 import type { AssistantTopic } from "@/lib/ai";
+import type { RecordDraft } from "@/lib/record-draft";
 import { t } from "@/lib/translations";
 
 /**
@@ -12,6 +13,16 @@ import { t } from "@/lib/translations";
  * field picker, the way into the assistant and the delete button on a row.
  * They used to be copied into each dialog, class strings and all.
  */
+
+/**
+ * What a module dialog is handed when the assistant's draft is opened in it.
+ * The dialog fills its form from the draft and calls `onDraftApplied`, after
+ * which the draft is gone and the form is the person's to check and save.
+ */
+export interface DraftProps {
+  draft?: RecordDraft | null;
+  onDraftApplied?: () => void;
+}
 
 export const SELECT_CLASS =
   "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";

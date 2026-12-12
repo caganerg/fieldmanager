@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton } from "@/components/RecordControls";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
 import {
   PROTECTION_METHODS,
   PROTECTION_STATUSES,
@@ -37,7 +37,7 @@ import {
 } from "@/lib/protection";
 import { formatDay } from "@/lib/utils";
 
-interface ProtectionDialogProps {
+interface ProtectionDialogProps extends DraftProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   fields: FieldPolygon[];
@@ -132,6 +132,8 @@ export default function ProtectionDialog({
   onOpenChange,
   fields,
   selectedFieldId,
+  draft: proposal,
+  onDraftApplied,
 }: ProtectionDialogProps) {
   const { protectionLogs, setProtectionLogs, canEdit } = useFieldData();
 
@@ -148,6 +150,27 @@ export default function ProtectionDialog({
     setDraft(createDraft(selectedFieldId || fields[0]?.id || ""));
     setError(null);
   }, [open, selectedFieldId, fields]);
+
+  // A draft from the assistant, over the effect above. A state or method it did
+  // not give keeps the form's: applied and chemical, the same fallbacks the
+  // sanitiser uses and for its reasons.
+  useEffect(() => {
+    if (proposal?.kind !== "protection") return;
+    const fresh = createDraft(proposal.fieldId || selectedFieldId || fields[0]?.id || "");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraft({
+      ...fresh,
+      date: proposal.date || fresh.date,
+      status: proposal.status ?? fresh.status,
+      method: proposal.method ?? fresh.method,
+      agent: proposal.agent,
+      target: proposal.target,
+      dose: proposal.dose,
+      notes: proposal.notes,
+    });
+    setError(null);
+    onDraftApplied?.();
+  }, [proposal, selectedFieldId, fields, onDraftApplied]);
 
   const { planned, applied } = useMemo(
     () => splitByStatus(treatmentsForField(protectionLogs, draft.fieldId)),

@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, RotateCcw, Send, Square, MessageSquareText } from "lucide-react";
+import {
+  AlertTriangle,
+  FilePenLine,
+  Loader2,
+  MessageSquareText,
+  RotateCcw,
+  Send,
+  Square,
+} from "lucide-react";
 
 import { useAssistant } from "@/components/AssistantProvider";
 import AssistantModelPicker from "@/components/AssistantModelPicker";
@@ -13,8 +21,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useFieldData } from "@/components/FieldDataProvider";
 import { MAX_QUESTION_CHARS, type AssistantTopic } from "@/lib/ai";
+import { formatDecares, formatWater, methodLabel as irrigationMethodLabel } from "@/lib/irrigation";
+import { formatWeight, formatYield } from "@/lib/harvest";
+import { methodLabel as protectionMethodLabel, statusLabel } from "@/lib/protection";
+import type { RecordDraft } from "@/lib/record-draft";
 import { t } from "@/lib/translations";
+import { formatDay } from "@/lib/utils";
 
 const TOPIC_LABELS: Record<AssistantTopic, string> = {
   general: t.assistant.contextGeneral,
@@ -24,14 +38,98 @@ const TOPIC_LABELS: Record<AssistantTopic, string> = {
   harvest: t.assistant.contextHarvest,
 };
 
+/**
+ * What a draft holds, in one line, from what the model gave and nothing else:
+ * a blank stays out of the line rather than showing the default the form will
+ * fill in, so the card says what was understood and the form shows the rest.
+ */
+function describeDraft(draft: RecordDraft): string {
+  const parts: string[] = [];
+  switch (draft.kind) {
+    case "irrigation":
+      if (draft.method) parts.push(irrigationMethodLabel(draft.method));
+      if (draft.waterM3 > 0) parts.push(formatWater(draft.waterM3));
+      if (draft.areaSqm > 0) parts.push(formatDecares(draft.areaSqm));
+      if (draft.nextDate) parts.push(`→ ${formatDay(draft.nextDate)}`);
+      break;
+    case "fertilizer":
+      if (draft.type) parts.push(draft.type);
+      if (draft.amountKgPerDa > 0) parts.push(`${draft.amountKgPerDa.toLocaleString("tr-TR")} kg/da`);
+      break;
+    case "protection":
+      if (draft.status) parts.push(statusLabel(draft.status));
+      if (draft.method) parts.push(protectionMethodLabel(draft.method));
+      if (draft.agent) parts.push(draft.agent);
+      if (draft.target) parts.push(`→ ${draft.target}`);
+      if (draft.dose) parts.push(draft.dose);
+      break;
+    case "harvest":
+      if (draft.crop) parts.push(draft.crop);
+      if (draft.amount > 0) {
+        parts.push(draft.mode === "total" ? formatWeight(draft.amount) : formatYield(draft.amount));
+      }
+      if (draft.areaSqm > 0) parts.push(formatDecares(draft.areaSqm));
+      break;
+  }
+  return parts.join(" · ");
+}
+
+function DraftCard({ draft, onOpen }: { draft: RecordDraft; onOpen: () => void }) {
+  const detail = describeDraft(draft);
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-2.5 py-2 text-xs space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 min-w-0 font-semibold text-zinc-800 dark:text-zinc-100">
+          <FilePenLine className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
+          <span className="truncate">
+            {t.assistant.draftKinds[draft.kind]} ·{" "}
+            {draft.fieldName || (
+              <span className="text-amber-700 dark:text-amber-400">{t.assistant.draftNoField}</span>
+            )}
+          </span>
+        </span>
+        <span className="text-[10px] text-zinc-400 shrink-0">
+          {draft.date ? formatDay(draft.date) : t.assistant.draftToday}
+        </span>
+      </div>
+      {detail && <p className="text-[11px] text-zinc-600 dark:text-zinc-300">{detail}</p>}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] text-zinc-400">{t.assistant.draftCheck}</span>
+        <Button
+          type="button"
+          size="sm"
+          onClick={onOpen}
+          className="h-6 px-2 text-[11px] bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
+        >
+          {t.assistant.draftOpen}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 interface AssistantDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export default function AssistantDialog({ open, onOpenChange }: AssistantDialogProps) {
-  const { messages, context, pending, error, unconfigured, answeredBy, effortIgnored, ask, stop, reset } =
-    useAssistant();
+  const {
+    messages,
+    context,
+    pending,
+    error,
+    unconfigured,
+    answeredBy,
+    effortIgnored,
+    ask,
+    stop,
+    reset,
+    openDraft,
+  } = useAssistant();
+  // The server sends no drafts to a viewer; this keeps an account whose role
+  // changed mid-conversation from being offered a form it cannot save.
+  const { canEdit } = useFieldData();
 
   const [question, setQuestion] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);
@@ -136,6 +234,13 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                   }`}
                 >
                   {message.content}
+                  {canEdit && message.drafts && message.drafts.length > 0 && (
+                    <div className="mt-2 space-y-1.5 whitespace-normal">
+                      {message.drafts.map((draft, draftIndex) => (
+                        <DraftCard key={draftIndex} draft={draft} onOpen={() => openDraft(draft)} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

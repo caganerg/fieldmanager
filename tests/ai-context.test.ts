@@ -114,3 +114,28 @@ test("a yield question reads the field's harvests, with the yield worked out", a
   expect(general).toContain("- harvest records: 3");
   expect(general).not.toContain("4.800 kg");
 });
+
+test("drafting is explained only to an account that may save, with the ids and the day", async () => {
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        { id: "f1", name: "Kuzey", coordinates: square },
+        { id: "f2", name: "Güney", coordinates: square },
+      ],
+    },
+    0
+  );
+
+  const viewer = await buildSystemPrompt("general", "");
+  expect(viewer).not.toContain("DRAFTING RECORDS");
+  expect(viewer).not.toContain("record-draft");
+
+  const editor = await buildSystemPrompt("general", "", { drafts: true, today: "2026-12-12" });
+  expect(editor).toContain("DRAFTING RECORDS");
+  expect(editor).toContain("```record-draft");
+  expect(editor).toContain("You cannot save anything.");
+  expect(editor).toContain("Today is 2026-12-12.");
+  expect(editor).toContain("- f1: Kuzey");
+  expect(editor).toContain("- f2: Güney");
+});

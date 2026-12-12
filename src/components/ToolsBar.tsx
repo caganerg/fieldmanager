@@ -24,6 +24,7 @@ import { type FieldPolygon } from "@/components/Map";
 import { DEFAULT_CENTER } from "@/lib/map-constants";
 import { getPolygonCenter } from "@/lib/geo";
 import { useAssistant } from "@/components/AssistantProvider";
+import type { DraftKind } from "@/lib/record-draft";
 
 // The weather panel and the five module dialogs are the bulk of what this
 // header pulls in, and none of them is on screen when the page loads. Split out,
@@ -124,6 +125,14 @@ const MODULE_DIALOGS = [
   ["yield", HarvestDialog],
 ] as const;
 
+// Which dialog opens a draft the assistant proposed.
+const DRAFT_DIALOGS: Record<DraftKind, (typeof MODULE_DIALOGS)[number][0]> = {
+  irrigation: "irrigation",
+  fertilizer: "fertilizer",
+  protection: "pesticide",
+  harvest: "yield",
+};
+
 // A stored layout can outlive the tool list it was written for. Drop ids that
 // no longer exist and collapse duplicates, which would otherwise render two
 // buttons sharing a React key.
@@ -158,7 +167,20 @@ export default function ToolsBar({
   // on page load and the split would buy nothing. Once opened, a dialog stays
   // mounted, so closing it still animates and its form is where it was left.
   const [openedModals, setOpenedModals] = useState<string[]>([]);
-  const { openAssistant } = useAssistant();
+  const { openAssistant, pendingDraft, clearDraft } = useAssistant();
+
+  // A draft chosen in the assistant opens its module's form. The dialog is
+  // handed the draft, fills its form from it and calls `clearDraft`; until then
+  // it stays pending, which is what lets a dialog not yet loaded take it once
+  // it arrives.
+  useEffect(() => {
+    if (!pendingDraft) return;
+    const id = DRAFT_DIALOGS[pendingDraft.kind];
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOpenPanel(null);
+    setOpenedModals((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setActiveModal(id);
+  }, [pendingDraft]);
   const isOpen = openPanel === "tools";
   const isWeatherOpen = openPanel === "weather";
 
@@ -566,6 +588,15 @@ export default function ToolsBar({
             onOpenChange={(open) => !open && setActiveModal(null)}
             fields={fields}
             selectedFieldId={selectedFieldId}
+            // Handed over only once the dialog is the open one: a dialog
+            // mounted earlier and closed would otherwise fill its form, and
+            // then clear it again as it opens.
+            draft={
+              activeModal === id && pendingDraft && DRAFT_DIALOGS[pendingDraft.kind] === id
+                ? pendingDraft
+                : null
+            }
+            onDraftApplied={clearDraft}
           />
         ) : null
       )}

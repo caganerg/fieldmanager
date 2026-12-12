@@ -1,0 +1,201 @@
+{
+  "function": "parseRecordDrafts",
+  "$comment": "How the assistant's record-draft blocks are read out of a reply. A draft only ever fills a form, so what is pinned here is that a blank stays blank (the form's default fills it), that a field is matched exactly or not at all, and that a block never reaches the screen as raw text.",
+  "cases": [
+    {
+      "name": "a reply without a block passes through",
+      "input": {
+        "reply": "Son sulama 3 gün önce yapılmış.",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": { "text": "Son sulama 3 gün önce yapılmış.", "drafts": [] }
+    },
+    {
+      "name": "an irrigation draft by id is taken out of the text",
+      "input": {
+        "reply": "Sulama taslağını hazırladım; formda kontrol edip kaydedin.\n\n```record-draft\n{\"kind\":\"irrigation\",\"fieldId\":\"f1\",\"date\":\"2026-12-11\",\"waterM3\":250,\"method\":\"drip\"}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "Sulama taslağını hazırladım; formda kontrol edip kaydedin.",
+        "drafts": [
+          {
+            "kind": "irrigation",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2026-12-11",
+            "areaSqm": 0,
+            "waterM3": 250,
+            "method": "drip",
+            "nextDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "a name one field has is matched with Turkish casing",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"fertilizer\",\"field\":\"IRMAK KENARI\",\"type\":\"Üre\",\"amountKgPerDa\":15}\n```",
+        "fields": [
+          { "id": "f1", "name": "Kuzey" },
+          { "id": "f2", "name": "ırmak kenarı" }
+        ]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "fertilizer",
+            "fieldId": "f2",
+            "fieldName": "ırmak kenarı",
+            "date": "",
+            "type": "Üre",
+            "amountKgPerDa": 15
+          }
+        ]
+      }
+    },
+    {
+      "name": "a name two fields share picks neither, not even the question's field",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"protection\",\"field\":\"Bağ\",\"agent\":\"Bakırlı ilaç\",\"status\":\"planned\",\"method\":\"chemical\"}\n```",
+        "fields": [
+          { "id": "f1", "name": "Bağ" },
+          { "id": "f2", "name": "bağ" }
+        ],
+        "fallbackFieldId": "f1"
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "protection",
+            "fieldId": "",
+            "fieldName": "",
+            "date": "",
+            "status": "planned",
+            "method": "chemical",
+            "agent": "Bakırlı ilaç",
+            "target": "",
+            "dose": "",
+            "notes": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "an unknown id with no name falls back to the question's field",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"irrigation\",\"fieldId\":\"nope\"}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }],
+        "fallbackFieldId": "f1"
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "irrigation",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "",
+            "areaSqm": 0,
+            "waterM3": 0,
+            "method": null,
+            "nextDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "junk values are blanks, not guesses",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"irrigation\",\"fieldId\":\"f1\",\"date\":\"dün\",\"waterM3\":-5,\"areaSqm\":\"5000\",\"method\":\"flood\",\"nextDate\":\"2026-13-40\"}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "irrigation",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "",
+            "areaSqm": 0,
+            "waterM3": 0,
+            "method": null,
+            "nextDate": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "a harvest with both figures keeps the weight",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"harvest\",\"fieldId\":\"f1\",\"crop\":\"Buğday\",\"totalKg\":5600,\"yieldKgPerDa\":450}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "harvest",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "",
+            "crop": "Buğday",
+            "areaSqm": 0,
+            "mode": "total",
+            "amount": 5600
+          }
+        ]
+      }
+    },
+    {
+      "name": "a harvest with a yield only is entered per decare",
+      "input": {
+        "reply": "```record-draft\n{\"kind\":\"harvest\",\"fieldId\":\"f1\",\"yieldKgPerDa\":450}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          {
+            "kind": "harvest",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "",
+            "crop": "",
+            "areaSqm": 0,
+            "mode": "perDecare",
+            "amount": 450
+          }
+        ]
+      }
+    },
+    {
+      "name": "a broken block and an unknown kind are dropped and still taken out",
+      "input": {
+        "reply": "İki kayıt hazırladım.\n```record-draft\n{\"kind\":\"irrigation\",\n```\nAra metin.\n```record-draft\n{\"kind\":\"soil\",\"fieldId\":\"f1\"}\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": { "text": "İki kayıt hazırladım.\n\nAra metin.", "drafts": [] }
+    },
+    {
+      "name": "one block may hold a list, and at most five drafts are kept",
+      "input": {
+        "reply": "```record-draft\n[{\"kind\":\"irrigation\",\"fieldId\":\"f1\"},{\"kind\":\"irrigation\",\"fieldId\":\"f1\"},{\"kind\":\"irrigation\",\"fieldId\":\"f1\"},{\"kind\":\"irrigation\",\"fieldId\":\"f1\"},{\"kind\":\"irrigation\",\"fieldId\":\"f1\"},{\"kind\":\"irrigation\",\"fieldId\":\"f1\",\"waterM3\":9}]\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          { "kind": "irrigation", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "areaSqm": 0, "waterM3": 0, "method": null, "nextDate": "" },
+          { "kind": "irrigation", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "areaSqm": 0, "waterM3": 0, "method": null, "nextDate": "" },
+          { "kind": "irrigation", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "areaSqm": 0, "waterM3": 0, "method": null, "nextDate": "" },
+          { "kind": "irrigation", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "areaSqm": 0, "waterM3": 0, "method": null, "nextDate": "" },
+          { "kind": "irrigation", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "areaSqm": 0, "waterM3": 0, "method": null, "nextDate": "" }
+        ]
+      }
+    }
+  ]
+}

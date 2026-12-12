@@ -40,6 +40,11 @@ interface HarvestEntryProps {
    * The module dialog asks for both, for a harvest that took part of a field.
    */
   compact?: boolean;
+  /**
+   * Values to start from instead of the defaults — the assistant's draft. The
+   * caller keys the form so these are read once, when it mounts.
+   */
+  initial?: Partial<HarvestDraft>;
 }
 
 /**
@@ -51,11 +56,14 @@ interface HarvestEntryProps {
  * about what a figure means. Callers key it by the field: a different field is
  * a different piece of land, and nothing typed for the last one applies to it.
  */
-export default function HarvestEntry({ field, compact = false }: HarvestEntryProps) {
+export default function HarvestEntry({ field, compact = false, initial }: HarvestEntryProps) {
   const { setHarvestLogs, canEdit } = useFieldData();
 
   const fieldArea = useMemo(() => getPolygonArea(field.coordinates), [field.coordinates]);
-  const [draft, setDraft] = useState<HarvestDraft>(() => createDraft(field, fieldArea));
+  const [draft, setDraft] = useState<HarvestDraft>(() => ({
+    ...createDraft(field, fieldArea),
+    ...initial,
+  }));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -63,7 +71,8 @@ export default function HarvestEntry({ field, compact = false }: HarvestEntryPro
   // the side panel and a dialog opened once stay mounted, and a tab left open
   // overnight would otherwise offer yesterday. It catches up when the tab is
   // looked at again, and a save takes today whatever the box last showed.
-  const [dayChosen, setDayChosen] = useState(false);
+  // A day the draft gave counts as picked: it is the day the person named.
+  const [dayChosen, setDayChosen] = useState(Boolean(initial?.date));
   useEffect(() => {
     if (dayChosen) return;
     const followToday = () => {
