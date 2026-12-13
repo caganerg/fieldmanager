@@ -1,249 +1,215 @@
 # Field Manager
-**Version: 1.1.0**
-Field Manager is a modern web application for managing fields, crops, and agricultural lands.
 
-## 📦 Requirements
+A self-hosted web application for managing fields, crops and agricultural land.
+Parcels are drawn on a map, and the records of each field (soil analyses,
+irrigation, fertilization, crop protection and harvests) are kept on your own
+server.
 
-[Bun](https://bun.sh) v1.2 or newer. Node.js and npm are **not** required — Bun
-is the package manager, script runner and runtime for this project.
+**Version 1.1.0** · MIT License · Requires [Bun](https://bun.sh) 1.2+
+
+- [Features](#features)
+- [Getting Started](#getting-started)
+- [Configuration](#configuration)
+- [Accounts and Roles](#accounts-and-roles)
+- [Data and Backups](#data-and-backups)
+- [Production Deployment](#production-deployment)
+- [Security](#security)
+- [License](#license)
+
+## Features
+
+- **Field mapping:** draw parcels on an OpenStreetMap basemap, organize them
+  into groups, and see each parcel colored by how close its harvest is.
+- **Field records:** soil analyses, irrigation, fertilization, crop protection
+  and harvest records, with an activity log and undo.
+- **Weather:** current conditions and a 5-day forecast from OpenWeather.
+- **AI assistant:** answers questions using the farm's own records and drafts
+  new records for a person to review and save. Works with Anthropic, OpenAI,
+  Gemini or a local Ollama server.
+- **Team and access control:** one directory of people, with role-based
+  permissions and sign-in.
+- **Self-contained storage:** SQLite, built into Bun, so there is no external
+  database to run.
+
+The user interface is in Turkish.
+
+## Getting Started
+
+### Requirements
+
+- [Bun](https://bun.sh) 1.2 or newer. Node.js and npm are not needed.
+- An [OpenWeather API key](https://openweathermap.org/api). The free tier is
+  sufficient.
+- Optional: an API key for an AI provider, or an Ollama server.
 
 ```bash
 curl -fsSL https://bun.sh/install | bash
 ```
 
-## 🛠️ Development Setup
+### Installation
 
 ```bash
 git clone https://github.com/caganerg/fieldmanager.git
 cd fieldmanager
 bun install
-```
-
-Create `.env.local` with your OpenWeather API key (get a free one at
-[openweathermap.org](https://openweathermap.org/api)). This is the only place
-the key is configured — it is read on the server and never exposed to the
-browser, and the app has no in-app field for it:
-
-```bash
 cp .env.example .env.local
-chmod 600 .env.local        # the file holds a secret
-$EDITOR .env.local
+chmod 600 .env.local        # the file holds secrets
 ```
 
-The assistant — the "Ask AI" tool and the buttons in the fertilization, soil and
-crop protection modules — is configured in the same file and is optional. Set
-`FIELDMANAGER_AI_PROVIDER` (`anthropic`, `openai`, `gemini` or `ollama`),
-`FIELDMANAGER_AI_API_KEY` and `FIELDMANAGER_AI_MODEL` to switch it on; leave
-them unset and the app says the assistant is not set up on this server. Like the
-weather key, all of them are read on the server and there is no in-app field for
-them.
-
-An administrator can change the model and how hard it thinks (its *effort*:
-default, low, medium or high) from the assistant dialog. The menu lists the
-models the configured provider offers to your key, and the choice applies to
-everybody on the installation. `FIELDMANAGER_AI_MODEL` is what answers until
-somebody chooses, and it may be left unset for a hosted provider if an
-administrator will pick one. A model that does not support the chosen effort
-answers without it, and the dialog says so.
-
-To use a model on an [Ollama](https://ollama.com) server, set the provider to
-`ollama` and the model to a name from `ollama list`. It needs no key, and the
-farm's records stay on your own machines. `FIELDMANAGER_AI_BASE_URL` is the
-server's address, `http://127.0.0.1:11434` by default. Set
-`FIELDMANAGER_AI_BASE_URL` beside a hosted provider to have both: the menu then
-offers the models `ollama list` shows next to the hosted ones. On a machine without a GPU
-expect an answer to take from a few seconds to a couple of minutes, depending on
-the model and how much it is told about the farm; the first question after the
-model has been idle also has to load it.
-
-Start the development server:
+Fill in `.env.local` (see [Configuration](#configuration)), then start the
+development server:
 
 ```bash
 bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+The app runs at [http://localhost:3000](http://localhost:3000). Sign in with
+the [default administrator account](#first-sign-in).
 
-Other commands:
+### Commands
 
-```bash
-bun run build   # production build
-bun run start   # serve the production build
-bun run lint    # eslint
-bun run test    # the fixtures in shared/fixtures
-bun run typecheck   # tsc, on TypeScript 7 (see AGENTS.md)
-bun run backup <directory>   # a consistent copy of both databases
-```
+| Command | Description |
+| --- | --- |
+| `bun run dev` | Start the development server |
+| `bun run build` | Create a production build |
+| `bun run start` | Serve the production build |
+| `bun run lint` | Run ESLint |
+| `bun run test` | Run the test suite |
+| `bun run typecheck` | Type-check with TypeScript 7 |
+| `bun run backup <dir>` | Write a consistent backup of both databases |
 
-## 💾 Where Your Data Lives
+## Configuration
 
-Fields, groups, soil analyses, irrigation, fertilization and crop protection
-records and the activity log are stored **on the server you install the app on**,
-in a SQLite database, and are only served to a browser that has signed in. The people are
-kept beside it in a second database — see [Accounts and Signing In](#-accounts-and-signing-in). The app writes it as you work — there is nothing to save,
-export or import by hand, and nothing to install: SQLite is built into Bun.
+All settings come from the server environment (`.env.local`). Keys are never
+sent to the browser, and the app has no in-app field for them.
 
-By default the file is `./data/fieldmanager.db`, created on first use. Set
-`FIELDMANAGER_DATA_DIR` in `.env.local` to keep it somewhere else:
+| Variable | Default | Description |
+| --- | --- | --- |
+| `OPENWEATHER_API_KEY` | | OpenWeather API key. Required for weather data. |
+| `FIELDMANAGER_DATA_DIR` | `./data` | Directory that holds the databases. |
+| `FIELDMANAGER_ADMIN_PASSWORD` | `admin` | Password for the initial administrator, used only on first start. |
+| `FIELDMANAGER_AI_PROVIDER` | | `anthropic`, `openai`, `gemini` or `ollama`. Leave unset to turn the assistant off. |
+| `FIELDMANAGER_AI_API_KEY` | | API key for a hosted provider. Not used by Ollama. |
+| `FIELDMANAGER_AI_MODEL` | | Default model. For Ollama, a name from `ollama list`. |
+| `FIELDMANAGER_AI_BASE_URL` | `http://127.0.0.1:11434` | Ollama server address. Set it alongside a hosted provider to offer both. |
+| `PORT` | `3000` | Production port. Set it in the shell or in the systemd unit. |
 
-```bash
-FIELDMANAGER_DATA_DIR=/var/lib/fieldmanager
-```
+### AI Assistant
 
-Point it outside the project directory if you deploy by replacing the checkout,
-so the data is not wiped along with the old build:
+The assistant is optional. Once it is configured, an administrator can choose
+the model and its effort (default, low, medium or high) in the assistant
+dialog. The choice applies to the whole installation. If a model does not
+support the chosen effort, it answers without it and the dialog says so.
 
-```bash
-sudo mkdir -p /var/lib/fieldmanager
-sudo chown "$USER" /var/lib/fieldmanager
-```
+With Ollama no API key is needed, and the farm's records stay on your own
+machines. On a machine without a GPU, an answer can take anywhere from a few
+seconds to a couple of minutes.
 
-The directory must be writable by the user the app runs as (the `User=` in the
-systemd unit below). The databases are created with `0600` permissions, and each
-save is one transaction, so an interrupted write leaves the previous state in
-place.
+## Accounts and Roles
 
-The people — their profile, role, field assignment and sign-in — are kept beside
-it in `fieldmanager-auth.db`. Passwords are `scrypt` hashes rather than the
-passwords themselves, but the file is still the keys to the installation: it is
-created `0600` and there is no reason for anything but the app to read it.
+Everything the server stores requires a sign-in. A browser that has not signed
+in sees only the sign-in screen and receives no data.
 
-Each database has `-wal` and `-shm` files beside it while the app runs. They are
-part of the data: the newest writes are in the `-wal` file.
+### First Sign-in
 
-**Backups** are not a file copy for that reason: `cp` on the `.db` alone misses
-the newest writes. This writes one consistent, self-contained, dated file per
-database, and is safe while the app is running. Run it from the project
-directory, in a cron job or a systemd timer, with the same
-`FIELDMANAGER_DATA_DIR` the app has:
-
-```bash
-bun run backup ~/backups
-```
-
-To restore, stop the app, delete the `-wal` and `-shm` files of the database you
-are restoring, copy the backup over the `.db`, and start it again:
-
-```bash
-rm -f /var/lib/fieldmanager/fieldmanager.db-wal /var/lib/fieldmanager/fieldmanager.db-shm
-cp ~/backups/fieldmanager-<date>.db /var/lib/fieldmanager/fieldmanager.db
-```
-
-Theme, the tools pinned to the header, the welcome dialog and which team member
-the session is acting as stay in the browser, since they describe that browser
-rather than the workspace.
-
-## 🔑 Accounts and Signing In
-
-Everything the server stores is behind a login. A browser that has not signed in
-is a **guest**: it sees a sign-in screen and nothing else, and the API answers it
-with `401` — no field, no group and no record ever leaves the server for it.
-
-### The first sign-in
-
-A fresh installation creates one administrator the first time the app is opened:
+On first start the app creates one administrator account:
 
 | Username | Password |
 | --- | --- |
 | `admin` | `admin` |
 
-**Change it immediately.** The app knows this password was not chosen by anybody
-and asks for a new one every time that account signs in, until it is replaced —
-the prompt can be dismissed, so it is on you to actually do it.
+**Change this password immediately.** The app asks for a new password at every
+sign-in until it is replaced. To avoid the default password entirely, set
+`FIELDMANAGER_ADMIN_PASSWORD` before the first start. Once accounts exist the
+variable is ignored, so it is safe to leave in a systemd unit.
 
-To avoid the default existing at all, set a password before the first start.
-It is used only when the account file is created, and an account made this way is
-not nagged:
+### Roles
 
-```bash
-FIELDMANAGER_ADMIN_PASSWORD='choose-something-long' bun run start
-```
+| Role | Interface label | Permissions |
+| --- | --- | --- |
+| Administrator | Sistem Yöneticisi | Full access. The only role that can manage people, roles and sign-ins. |
+| Agronomist | Ziraat Mühendisi | Read and edit the workspace. |
+| Operator | Saha ve Ekipman Operatörü | Read and edit the workspace. |
+| Observer | Saha Gözlemcisi | Read only. The server rejects its changes. |
 
-Once accounts exist the variable is ignored, so it is safe to leave in a systemd
-unit — it will not reset a password you have changed. (To recover a lost
-administrator password, stop the app, delete `fieldmanager-auth.db` and its
-`-wal` and `-shm` files from the data directory and start it again: the seeding
-runs once more. That database holds only accounts and sessions, so the fields and
-records are untouched.)
+People are managed in one directory, reachable from the team panel in the
+header and from the `/users` page. A person can be listed without a sign-in and
+given one later. A password set by an administrator is temporary: the user is
+asked to replace it after signing in.
 
-### The people on the farm
+### Lost Administrator Password
 
-There is **one list of people**, in two views: the team panel behind the avatar
-in the header, and the full **Users** page at `/users`. Each person is a single
-record — name, contact details, role, the fields they are responsible for, and
-the sign-in they use.
+Stop the app, delete `fieldmanager-auth.db` together with its `-wal` and `-shm`
+files from the data directory, and start the app again. The default
+administrator is created anew. This resets accounts and sessions only; fields
+and records are not affected.
 
-Signing in is optional. Somebody who should appear in the team but has no reason
-to open the app is added without a username, and an administrator can hand them
-a login later from the same form; clearing the username takes it away again.
+## Data and Backups
 
-| Role | Can do |
+Data is stored in two SQLite databases in `FIELDMANAGER_DATA_DIR`:
+
+| File | Contents |
 | --- | --- |
-| System Administrator | Everything, and is the only role that can add people or change roles, field access and sign-ins |
-| Agronomist | Read and edit the whole workspace |
-| Field & Equipment Operator | Read and edit the whole workspace |
-| Field Observer | Read only — the server rejects its writes |
+| `fieldmanager.db` | Fields, groups, records, activity log and app settings |
+| `fieldmanager-auth.db` | Accounts, password hashes and sessions |
 
-Everyone signed in can see the team and keep their own profile up to date —
-name, contact details, whether they are out in a field today. Roles, field
-assignments and sign-in details are an administrator's to change.
+Changes are saved automatically, each in a single transaction, and both files
+are created with `0600` permissions. In production, keep the directory outside
+the project checkout so that redeploying does not remove it.
 
-A password you set for somebody else is temporary by design: they are asked to
-replace it after signing in, and resetting a password signs out every browser
-they left open.
+### Backup
 
-If a workspace was created before the app had accounts, the team list it kept in
-the field data is moved into the people file the first time the new version
-starts, and those entries arrive without a sign-in.
-
-### What this is and is not
-
-Sessions are a random token in an `httpOnly`, `SameSite=Lax` cookie, valid for 30
-days; passwords are stored as `scrypt` hashes with a per-password salt, and
-sign-in attempts are rate-limited per address. That is enough to keep a farm's
-data away from whoever else is on the network — it is not a reason to publish
-the port to the internet.
-
-Serve it over https if it leaves the machine: without TLS, a password crosses the
-network in the clear no matter how it is stored. The session cookie is marked
-`Secure` automatically when the request arrives over https (directly or through a
-proxy that sets `X-Forwarded-Proto`).
-
-**A note on the rate limits.** Sign-in attempts, writes, weather requests and
-assistant questions are throttled per client address, read from
-`X-Forwarded-For`. Next.js fills that header in with the connecting address when
-it is absent, so a plain install counts each client separately. It does not
-overwrite a value that arrived with the request, though, so a caller that sends
-the header itself chooses its own bucket. That is a trusted-network posture, not
-a defence: if the app is reached from outside the machine, put a reverse proxy
-in front and have it set `X-Forwarded-For` and `X-Forwarded-Proto`.
-
-Binding to the loopback interface and reaching it over an SSH tunnel or a VPN
-remains the simplest safe setup. Pass the host to `next start`; it listens on
-every interface otherwise, and the `HOSTNAME` environment variable is ignored:
+The databases run in WAL mode, so copying a `.db` file on its own misses the
+latest changes. Use the backup command instead. It is safe while the app is
+running and suitable for a cron job or a systemd timer. Run it from the project
+directory with the same `FIELDMANAGER_DATA_DIR` as the app:
 
 ```bash
-bun run start -H 127.0.0.1
+bun run backup ~/backups
 ```
 
-## 🚀 Running in Production
+It writes one timestamped file per database.
 
-Build the app and serve it:
+### Restore
+
+Stop the app, remove the `-wal` and `-shm` files of the database being
+restored, copy the backup over it, and start the app again:
 
 ```bash
-bun install --frozen-lockfile   # install exactly what bun.lock pins
+sudo systemctl stop fieldmanager
+rm -f /var/lib/fieldmanager/fieldmanager.db-wal /var/lib/fieldmanager/fieldmanager.db-shm
+cp ~/backups/fieldmanager-<timestamp>.db /var/lib/fieldmanager/fieldmanager.db
+sudo systemctl start fieldmanager
+```
+
+## Production Deployment
+
+**1. Build the app**
+
+```bash
+bun install --frozen-lockfile
 bun run build
-bun run start                   # listens on $PORT, default 3000
 ```
 
-To keep it running in the background across reboots, create a systemd service.
-Replace `USER` with your username and `/path/to/fieldmanager` with the project
-directory, and check `which bun` for the Bun path:
+**2. Create the data directory**
+
+Give it to the user the service will run as:
+
+```bash
+sudo mkdir -p /var/lib/fieldmanager
+sudo chown USER /var/lib/fieldmanager
+sudo chmod 700 /var/lib/fieldmanager
+```
+
+**3. Create a systemd service**
+
+Replace `USER` and `/path/to/fieldmanager`, and check the Bun path with
+`which bun`:
 
 ```ini
 # /etc/systemd/system/fieldmanager.service
 [Unit]
-Description=Field Manager (Next.js, served by Bun)
+Description=Field Manager
 After=network-online.target
 Wants=network-online.target
 
@@ -262,44 +228,41 @@ Environment=FIELDMANAGER_DATA_DIR=/var/lib/fieldmanager
 WantedBy=multi-user.target
 ```
 
-Create the data directory first and give it to the same user, or the app will
-have nowhere to write:
-
-```bash
-sudo mkdir -p /var/lib/fieldmanager
-sudo chown USER /var/lib/fieldmanager
-sudo chmod 700 /var/lib/fieldmanager
-```
-
-Then enable and start it:
+**4. Start the service**
 
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now fieldmanager
-sudo systemctl status fieldmanager       # check it came up
+sudo systemctl status fieldmanager       # check that it started
 sudo journalctl -u fieldmanager -f       # follow the logs
 ```
 
-If a firewall is enabled, allow the port:
+If clients connect directly and a firewall is enabled, allow the port with
+`sudo ufw allow 3000/tcp`.
 
-```bash
-sudo ufw allow 3000/tcp
-```
+## Security
 
-## Development Philosophy
-This project is a product of **Vibe Coding**.
+Passwords are stored as `scrypt` hashes with a per-password salt. Sessions use
+a random token in an `httpOnly`, `SameSite=Lax` cookie that is valid for 30
+days, and sign-in attempts are rate-limited. The app is designed for a trusted
+network and should not be exposed directly to the internet.
+
+- **Use HTTPS** whenever the app is reached from another machine. Without TLS,
+  passwords cross the network in clear text. The session cookie is marked
+  `Secure` automatically for HTTPS requests, including requests through a proxy
+  that sets `X-Forwarded-Proto`.
+- **Put a reverse proxy in front.** Sign-in, write, weather and assistant
+  requests are rate-limited per client address, read from `X-Forwarded-For`.
+  The app does not overwrite a value sent by the client, so a proxy must set
+  `X-Forwarded-For` and `X-Forwarded-Proto` itself.
+- **Prefer binding to loopback.** The simplest safe setup is to listen on
+  `127.0.0.1` and connect over an SSH tunnel or a VPN. `next start` listens on
+  every interface unless a host is given, and it ignores `HOSTNAME`:
+
+  ```bash
+  bun run start -H 127.0.0.1
+  ```
 
 ## License
 
-This project is licensed under the **MIT License**.
-
-You are free to:
-* **Use** — Use the code for private, commercial, or institutional purposes.
-* **Modify** — Make changes, adapt, and build upon the software.
-* **Distribute** — Copy, share, and redistribute the original or modified version.
-* **Sublicense** — Include the code in proprietary or closed-source applications.
-
-Under the following condition:
-* **Attribution** — You must include the original copyright notice and license text in all copies or substantial portions of the Software.
-
-For more details, please see the [LICENSE](LICENSE) file included in this repository.
+Released under the [MIT License](LICENSE).
