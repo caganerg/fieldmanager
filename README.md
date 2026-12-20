@@ -5,6 +5,8 @@ Parcels are drawn on a map, and the records of each field (soil analyses,
 irrigation, fertilization, crop protection and harvests) are kept on your own
 server.
 
+![Fields on the map, organized into groups](docs/screenshots/map.png)
+
 **Version 1.1.0** · MIT License · Requires [Bun](https://bun.sh) 1.2+
 
 - [Features](#features)
@@ -32,6 +34,8 @@ server.
   database to run.
 
 The user interface is in Turkish.
+
+![The soil analysis dialog, with each value rated against its band](docs/screenshots/soil-analysis.png)
 
 ## Getting Started
 
