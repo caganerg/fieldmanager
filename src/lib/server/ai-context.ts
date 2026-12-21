@@ -14,11 +14,20 @@ import {
 } from "@/lib/protection";
 import {
   byNewestHarvest,
+  cropWithVariety,
   summarizeHarvests,
+  varietyYields,
   yieldPerDecare,
   type FieldHarvestSummary,
   type HarvestLog,
 } from "@/lib/harvest";
+import {
+  SEED_CLASSES,
+  byNewestSowing,
+  seedClassLabel,
+  sowingsForField,
+  type SowingLog,
+} from "@/lib/sowing";
 import { readDocument } from "@/lib/server/data-store";
 import type { AssistantTopic } from "@/lib/ai";
 import { DRAFT_FENCE, MAX_DRAFTS } from "@/lib/record-draft";
@@ -54,6 +63,8 @@ const MAX_FERTILIZER_LOGS = 20;
 const MAX_IRRIGATION_LOGS = 8;
 const MAX_PROTECTION_LOGS = 20;
 const MAX_HARVEST_LOGS = 12;
+const MAX_SOWING_LOGS = 12;
+const MAX_VARIETIES = 20;
 // A dosage question reads the last few seasons for the yield they are aimed
 // at; the full history belongs to a question about yield.
 const MAX_HARVESTS_FOR_FERTILIZER = 4;
@@ -92,12 +103,20 @@ function yieldSummary({ logs, last, averageYield }: FieldHarvestSummary): string
   return parts.join(", ");
 }
 
-function describeField(field: StoredField, groupName: string, harvests: FieldHarvestSummary): string {
+function describeField(
+  field: StoredField,
+  groupName: string,
+  harvests: FieldHarvestSummary,
+  lastSowing: SowingLog | undefined
+): string {
   const parts = [`${field.name} (${decares(field)})`];
   if (field.cropType) parts.push(`crop: ${field.cropType}`);
   if (groupName) parts.push(`group: ${groupName}`);
   if (field.plantDate) parts.push(`planted: ${field.plantDate.slice(0, 10)}`);
   if (field.harvestDate) parts.push(`expected harvest: ${field.harvestDate.slice(0, 10)}`);
+  if (lastSowing?.variety) {
+    parts.push(`last sowing: ${cropWithVariety(lastSowing)} (${lastSowing.date || "undated"})`);
+  }
   const yields = yieldSummary(harvests);
   if (yields) parts.push(yields);
   return `- ${parts.join(", ")}`;
@@ -113,8 +132,20 @@ function describeHarvestLog(log: HarvestLog, fieldName: string): string {
     log.crop || "crop not recorded",
     `${number(log.totalKg)} kg from ${number(log.areaSqm / 1000, 2)} da`,
   ];
+  if (log.variety) parts.splice(1, 0, `variety ${log.variety}`);
   const value = yieldText(log.totalKg, log.areaSqm);
   if (value) parts.push(`= ${value}`);
+  return `- ${log.date || "undated"}: ${parts.join(", ")}${fieldName ? ` — ${fieldName}` : ""}`;
+}
+
+/** One sowing: the seed as its label names it, the area, and the rate they make. */
+function describeSowingLog(log: SowingLog, fieldName: string): string {
+  const parts = [log.crop || "crop not recorded", `variety ${log.variety || "not recorded"}`];
+  if (log.seedClass) parts.push(`class ${seedClassLabel(log.seedClass)}`);
+  if (log.lotNo) parts.push(`lot ${log.lotNo}`);
+  parts.push(`${number(log.areaSqm / 1000, 2)} da`);
+  const rate = yieldPerDecare(log.seedKg, log.areaSqm);
+  if (rate !== null) parts.push(`${number(log.seedKg, 3)} kg seed = ${number(rate, 3)} kg/da`);
   return `- ${log.date || "undated"}: ${parts.join(", ")}${fieldName ? ` — ${fieldName}` : ""}`;
 }
 
@@ -215,6 +246,16 @@ function harvestLines(document: StoredDocument, field: StoredField | undefined, 
     .map((log) => describeHarvestLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
 }
 
+function sowingLines(document: StoredDocument, field: StoredField | undefined): string[] {
+  const names = fieldNames(document);
+  const logs = field
+    ? sowingsForField(document.sowingLogs, field.id)
+    : [...document.sowingLogs].sort(byNewestSowing);
+  return logs
+    .slice(0, MAX_SOWING_LOGS)
+    .map((log) => describeSowingLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
+}
+
 function fieldRegister(document: StoredDocument): string[] {
   const groupNames = new Map(document.groups.map((group) => [group.id, group.name]));
   return document.fields
@@ -223,7 +264,8 @@ function fieldRegister(document: StoredDocument): string[] {
       describeField(
         field,
         field.groupId ? groupNames.get(field.groupId) || "" : "",
-        summarizeHarvests(document.harvestLogs, field.id)
+        summarizeHarvests(document.harvestLogs, field.id),
+        sowingsForField(document.sowingLogs, field.id)[0]
       )
     );
 }
@@ -255,7 +297,9 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
   protection:
     "The question is about crop protection. The treatments are in two lists: what has been carried out, and what is only planned and has not happened yet. Never treat a planned treatment as done — if the answer depends on one going ahead, say so. Each entry says which approach was used — biological, meaning a beneficial organism was released, or chemical, meaning a product was sprayed — along with what was applied, what it was aimed at and at what dose. Both the product and the beneficial were typed by the grower, so treat the spelling as theirs and do not correct a name into a different one. Where a run of sprays repeats the same product against the same pest, resistance is worth raising; where a biological treatment is in play, say plainly if a chemical suggestion would undo it.",
   harvest:
-    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and weather, variety and pests are not in these records, so say when the answer could lie there. Compare yields of the same crop only.",
+    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and weather and pests are not in these records, so say when the answer could lie there. A harvest names its variety where one was recorded; compare yields of the same crop only, and do not read a difference between fields or years as the variety's doing.",
+  sowing:
+    "The question is about sowing, seed or variety. The sowings of this scope are its rotation, newest first, each with the variety, the seed class and the lot on the label where they were recorded. The average yields per variety are for the whole farm and rest on the number of harvests and fields given: with one or two, say that this is too little to choose a variety on. The seed rate is worked out as the application does it: kg/da = seeds per m² × thousand-grain weight in g ÷ 1000 ÷ (purity × germination, as fractions); ask for a figure that is missing rather than assuming it. What a variety is suited to, how resistant it is and what a regulation requires are not in these records, so say so and point to the breeder, the seed supplier or the provincial directorate.",
 };
 
 /**
@@ -282,6 +326,7 @@ function draftRules(document: StoredDocument, today: string): string {
     `- fertilizer: fieldId, date, type (the product as the person named it), amountKgPerDa`,
     `- protection: fieldId, date, status (applied or planned), method (chemical or biological), agent (the product or the released organism), target, dose (text, with its unit), notes`,
     `- harvest: fieldId, date, crop, areaSqm, and either totalKg or yieldKgPerDa`,
+    `- sowing: fieldId, date, crop, variety, seedClass (one of ${SEED_CLASSES.join(", ")}), lotNo (as on the label), areaSqm, and either seedKg (the whole weight) or seedKgPerDa`,
     "Leave out every key the person did not give: the form fills in the rest, such as the whole field's area and today's date. Never guess a quantity, a product or a field. If it is unclear which field is meant, leave fieldId out and say so.",
     `Above the blocks, say in one sentence what you prepared and that it has to be checked and saved in the form. Never say that a record was saved. At most ${MAX_DRAFTS} blocks.`,
     `Today is ${today}.`,
@@ -360,6 +405,35 @@ export async function buildSystemPrompt(
     );
   }
 
+  if (topic === "sowing") {
+    records.push(
+      section(
+        "SOWINGS (most recent first)",
+        sowingLines(document, field),
+        "No sowing has been recorded for this scope."
+      )
+    );
+    records.push(
+      section(
+        "AVERAGE YIELD PER VARIETY, WHOLE FARM",
+        varietyYields(document.harvestLogs)
+          .slice(0, MAX_VARIETIES)
+          .map(
+            (item) =>
+              `- ${cropWithVariety(item)}: ${number(item.yield)} kg/da over ${item.harvests} harvests on ${item.fields} fields`
+          ),
+        "No harvest with a variety has been recorded."
+      )
+    );
+    records.push(
+      section(
+        "PAST HARVESTS (most recent first)",
+        harvestLines(document, field, MAX_HARVEST_LOGS),
+        "No harvest has been recorded for this scope."
+      )
+    );
+  }
+
   if (topic === "fertilizer" || topic === "harvest") {
     records.push(
       section(
@@ -426,7 +500,7 @@ export async function buildSystemPrompt(
 
   if (topic === "general") {
     records.push(
-      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- harvest records: ${document.harvestLogs.length}`
+      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- sowing records: ${document.sowingLogs.length}\n- harvest records: ${document.harvestLogs.length}`
     );
   }
 

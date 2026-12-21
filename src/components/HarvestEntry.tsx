@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Maximize2, Plus } from "lucide-react";
 import { t } from "@/lib/translations";
-import { createId } from "@/lib/utils";
+import { createId, formatDay } from "@/lib/utils";
 import { getPolygonArea } from "@/lib/geo";
 import { formatDecares } from "@/lib/irrigation";
 import {
   HARVEST_ENTRY_MODES,
+  cropWithVariety,
   formatWeight,
   formatYield,
   totalKgFor,
@@ -15,8 +16,10 @@ import {
   type HarvestDraft,
 } from "@/lib/harvest";
 import { draftNumber, todayIso } from "@/lib/records";
+import { sowingForHarvest, sowingsForField } from "@/lib/sowing";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
+import { SELECT_CLASS } from "@/components/RecordControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -57,7 +60,7 @@ interface HarvestEntryProps {
  * a different piece of land, and nothing typed for the last one applies to it.
  */
 export default function HarvestEntry({ field, compact = false, initial }: HarvestEntryProps) {
-  const { setHarvestLogs, canEdit } = useFieldData();
+  const { sowingLogs, setHarvestLogs, canEdit } = useFieldData();
 
   const fieldArea = useMemo(() => getPolygonArea(field.coordinates), [field.coordinates]);
   const [draft, setDraft] = useState<HarvestDraft>(() => ({
@@ -92,6 +95,22 @@ export default function HarvestEntry({ field, compact = false, initial }: Harves
     setDraft((prev) => ({ ...prev, [key]: value }));
     setError(null);
     setNotice(null);
+  };
+
+  // The sowing the harvest grew from, which is where its variety comes from.
+  // Null follows the one that fits; anything else, "none" included, was picked.
+  const [sowingChoice, setSowingChoice] = useState<string | null>(null);
+  const sowings = useMemo(() => sowingsForField(sowingLogs, field.id), [sowingLogs, field.id]);
+  const typedCrop = compact ? field.cropType ?? "" : draft.crop;
+  const sowing =
+    sowingChoice === null
+      ? sowingForHarvest(sowings, { fieldId: field.id, crop: typedCrop, date: draft.date })
+      : sowings.find((log) => log.id === sowingChoice) ?? null;
+
+  const chooseSowing = (id: string) => {
+    setSowingChoice(id);
+    const crop = sowings.find((log) => log.id === id)?.crop;
+    if (crop) set("crop", crop);
   };
 
   const areaSqm = compact ? fieldArea : draftNumber(draft.area);
@@ -129,9 +148,12 @@ export default function HarvestEntry({ field, compact = false, initial }: Harves
         fieldId: field.id,
         fieldName: field.name,
         date,
-        crop: (compact ? field.cropType ?? "" : draft.crop).trim(),
+        // The panel has no crop of its own to type, so a sowing says it best.
+        crop: ((compact && sowing?.crop) || typedCrop).trim(),
         areaSqm,
         totalKg,
+        sowingId: sowing?.id ?? "",
+        variety: sowing?.variety ?? "",
       },
       ...prev,
     ]);
@@ -166,7 +188,10 @@ export default function HarvestEntry({ field, compact = false, initial }: Harves
               className="h-8 text-xs bg-white dark:bg-zinc-900"
               placeholder={t.harvest.cropPlaceholder}
               value={draft.crop}
-              onChange={(event) => set("crop", event.target.value)}
+              onChange={(event) => {
+                setSowingChoice(null);
+                set("crop", event.target.value);
+              }}
             />
           </div>
           <div className="space-y-1">
@@ -196,6 +221,25 @@ export default function HarvestEntry({ field, compact = false, initial }: Harves
               {areaSqm > 0 && formatDecares(areaSqm)}
             </div>
           </div>
+        </div>
+      )}
+
+      {sowings.length > 0 && (
+        <div className="space-y-1">
+          <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.harvest.sowing}</Label>
+          <select
+            className={SELECT_CLASS}
+            aria-label={t.harvest.sowing}
+            value={sowing?.id ?? ""}
+            onChange={(event) => chooseSowing(event.target.value)}
+          >
+            <option value="">{t.harvest.sowingNone}</option>
+            {sowings.map((log) => (
+              <option key={log.id} value={log.id}>
+                {[formatDay(log.date), cropWithVariety(log)].filter(Boolean).join(" · ")}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

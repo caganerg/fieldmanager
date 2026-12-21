@@ -173,6 +173,20 @@
       }
     },
     {
+      "name": "a sowing keeps what the label says, and an unknown class is left blank",
+      "input": {
+        "reply": "```record-draft\n[{\"kind\":\"sowing\",\"fieldId\":\"f1\",\"date\":\"2026-10-12\",\"crop\":\"Buğday\",\"variety\":\" Bezostaja 1 \",\"seedClass\":\"certified1\",\"lotNo\":\"TR.1\",\"seedKg\":240,\"seedKgPerDa\":20},{\"kind\":\"sowing\",\"fieldId\":\"f1\",\"seedClass\":\"mavi\",\"seedKgPerDa\":20}]\n```",
+        "fields": [{ "id": "f1", "name": "Kuzey" }]
+      },
+      "expected": {
+        "text": "",
+        "drafts": [
+          { "kind": "sowing", "fieldId": "f1", "fieldName": "Kuzey", "date": "2026-10-12", "crop": "Buğday", "variety": "Bezostaja 1", "seedClass": "certified1", "lotNo": "TR.1", "areaSqm": 0, "mode": "total", "amount": 240 },
+          { "kind": "sowing", "fieldId": "f1", "fieldName": "Kuzey", "date": "", "crop": "", "variety": "", "seedClass": null, "lotNo": "", "areaSqm": 0, "mode": "perDecare", "amount": 20 }
+        ]
+      }
+    },
+    {
       "name": "a broken block and an unknown kind are dropped and still taken out",
       "input": {
         "reply": "İki kayıt hazırladım.\n```record-draft\n{\"kind\":\"irrigation\",\n```\nAra metin.\n```record-draft\n{\"kind\":\"soil\",\"fieldId\":\"f1\"}\n```",

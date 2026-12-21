@@ -19,6 +19,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           { "id": "act-3", "user": "Ayşe", "action": "Grup silindi: Ova", "timestamp": 1788000003000, "type": "group_delete" },

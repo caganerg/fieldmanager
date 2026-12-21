@@ -2,7 +2,7 @@
 
 A self-hosted web application for managing fields, crops and agricultural land.
 Parcels are drawn on a map, and the records of each field (soil analyses,
-irrigation, fertilization, crop protection and harvests) are kept on your own
+sowing, irrigation, fertilization, crop protection and harvests) are kept on your own
 server.
 
 ![Fields on the map, organized into groups](docs/screenshots/map.png)
@@ -22,8 +22,11 @@ server.
 
 - **Field mapping:** draw parcels on an OpenStreetMap basemap, organize them
   into groups, and see each parcel colored by how close its harvest is.
-- **Field records:** soil analyses, irrigation, fertilization, crop protection
-  and harvest records, with an activity log and undo.
+- **Field records:** soil analyses, sowing, irrigation, fertilization, crop
+  protection and harvest records, with an activity log and undo.
+- **Seed and varieties:** the variety, seed class and lot of each sowing, a
+  seeding-rate calculator, each field's rotation, and the average yield of each
+  variety.
 - **Weather:** current conditions and a 5-day forecast from OpenWeather.
 - **AI assistant:** answers questions using the farm's own records and drafts
   new records for a person to review and save. Works with Anthropic, OpenAI,

@@ -94,10 +94,17 @@ function farm() {
         method: "chemical", agent: "Sulphur", target: "Mildew", dose: "100 ml/da", notes: "",
       },
     ],
+    sowingLogs: [
+      {
+        id: "w1", fieldId: "a", fieldName: "Full", date: "2025-10-12", crop: "Wheat",
+        variety: "Bezostaja 1", seedClass: "certified1", lotNo: "TR.38", areaSqm: 12345.6,
+        seedKg: 246.9,
+      },
+    ],
     harvestLogs: [
       {
         id: "h1", fieldId: "a", fieldName: "Full", date: "2026-07-02", crop: "Wheat",
-        areaSqm: 12345.6, totalKg: 5555.52,
+        areaSqm: 12345.6, totalKg: 5555.52, sowingId: "w1", variety: "Bezostaja 1",
       },
     ],
     activities: [
@@ -281,6 +288,44 @@ test("added fertiliser types survive a trip back to a version that predates them
 
   const document = await readDocument();
   expect(document.fertilizerTypes).toEqual([{ id: "t1", name: "Kompost" }]);
+});
+
+test("a harvest from before sowings were recorded keeps its figures and names none", async () => {
+  // 1.1.0's file: every step but the last one.
+  const file = path.join(directory, "fieldmanager.db");
+  const db = new Database(file);
+  const before = MIGRATIONS.slice(0, 5);
+  for (const migration of before) {
+    if (typeof migration === "string") db.run(migration);
+    else migration(db);
+  }
+  db.run(
+    `INSERT INTO harvest_logs (id, position, field_id, field_name, date, crop, area_sqm, total_kg)
+     VALUES ('h1', 0, 'f1', 'Kuzey', '2026-07-02', 'Buğday', 12000, 5400)`
+  );
+  db.run(`PRAGMA user_version = ${before.length}`);
+  db.close();
+
+  const document = await readDocument();
+  expect(document.sowingLogs).toEqual([]);
+  expect(document.harvestLogs).toEqual([
+    {
+      id: "h1", fieldId: "f1", fieldName: "Kuzey", date: "2026-07-02", crop: "Buğday",
+      areaSqm: 12000, totalKg: 5400, sowingId: "", variety: "",
+    },
+  ]);
+});
+
+test("the sowing step can be run twice and keeps what is there", async () => {
+  await saveData(farm(), 0);
+  const db = new Database(path.join(directory, "fieldmanager.db"));
+  const step = MIGRATIONS[5];
+  if (typeof step === "string") throw new Error("the sowing step has to look before it adds");
+  step(db);
+  db.close();
+  const document = await readDocument();
+  expect(document.sowingLogs).toHaveLength(1);
+  expect(document.harvestLogs[0].variety).toBe("Bezostaja 1");
 });
 
 test("opening a database does not turn its version back", async () => {

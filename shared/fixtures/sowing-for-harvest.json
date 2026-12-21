@@ -1,0 +1,303 @@
+{
+  "function": "sowingForHarvest",
+  "$comment": "The id of the sowing a harvest is offered as its own, or null when picking one would be a guess. The person can always choose another.",
+  "cases": [
+    {
+      "name": "the season's own sowing, not the one before it",
+      "input": {
+        "sowings": [
+          {
+            "id": "old",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2024-10-10",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "new",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": "new"
+    },
+    {
+      "name": "the crop is matched whatever its case, the Turkish way",
+      "input": {
+        "sowings": [
+          {
+            "id": "s1",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "ISPANAK",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "ıspanak",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": "s1"
+    },
+    {
+      "name": "another crop's sowing is not it",
+      "input": {
+        "sowings": [
+          {
+            "id": "old",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2024-10-10",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "new",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Arpa",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "another field's sowing is not it",
+      "input": {
+        "sowings": [
+          {
+            "id": "old",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2024-10-10",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "new",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f2",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a sowing after the harvest is not it",
+      "input": {
+        "sowings": [
+          {
+            "id": "s1",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2026-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a sowing two seasons back is not it",
+      "input": {
+        "sowings": [
+          {
+            "id": "s1",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2024-10-10",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "two varieties in one season are left to the person",
+      "input": {
+        "sowings": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Esperia",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "one variety sown over two days is still that variety",
+      "input": {
+        "sowings": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-13",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "Buğday",
+          "date": "2026-07-02"
+        }
+      },
+      "expected": "b"
+    },
+    {
+      "name": "no crop and no day match nothing",
+      "input": {
+        "sowings": [
+          {
+            "id": "old",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2024-10-10",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          },
+          {
+            "id": "new",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "date": "2025-10-12",
+            "crop": "Buğday",
+            "variety": "Bezostaja 1",
+            "seedClass": "certified1",
+            "lotNo": "TR.38.25.0001.0001",
+            "areaSqm": 12000,
+            "seedKg": 240
+          }
+        ],
+        "harvest": {
+          "fieldId": "f1",
+          "crop": "",
+          "date": ""
+        }
+      },
+      "expected": null
+    }
+  ]
+}

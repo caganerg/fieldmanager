@@ -10,6 +10,7 @@ import {
   Bug,
   Activity,
   TrendingUp,
+  Sprout,
   CloudRain,
   ChevronDown,
   X,
@@ -26,7 +27,7 @@ import { getPolygonCenter } from "@/lib/geo";
 import { useAssistant } from "@/components/AssistantProvider";
 import type { DraftKind } from "@/lib/record-draft";
 
-// The weather panel and the five module dialogs are the bulk of what this
+// The weather panel and the six module dialogs are the bulk of what this
 // header pulls in, and none of them is on screen when the page loads. Split out,
 // each arrives the first time somebody opens it.
 const WeatherDashboard = dynamic(() => import("@/components/WeatherDashboard"));
@@ -35,6 +36,7 @@ const ProtectionDialog = dynamic(() => import("@/components/ProtectionDialog"));
 const FertilizerDialog = dynamic(() => import("@/components/FertilizerDialog"));
 const SoilAnalysisDialog = dynamic(() => import("@/components/SoilAnalysisDialog"));
 const HarvestDialog = dynamic(() => import("@/components/HarvestDialog"));
+const SowingDialog = dynamic(() => import("@/components/SowingDialog"));
 
 const PINNED_STORAGE_KEY = "fieldmanager-pinned-tools";
 
@@ -57,6 +59,14 @@ const TOOL_ITEMS = [
     desc: t.featureWeatherDesc,
     icon: CloudRain,
     color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
+  },
+  {
+    id: "sowing",
+    title: t.featureSowing,
+    short: t.featureSowingShort,
+    desc: t.featureSowingDesc,
+    icon: Sprout,
+    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
     id: "irrigation",
@@ -123,6 +133,7 @@ const MODULE_DIALOGS = [
   ["pesticide", ProtectionDialog],
   ["soil", SoilAnalysisDialog],
   ["yield", HarvestDialog],
+  ["sowing", SowingDialog],
 ] as const;
 
 // Which dialog opens a draft the assistant proposed.
@@ -131,6 +142,7 @@ const DRAFT_DIALOGS: Record<DraftKind, (typeof MODULE_DIALOGS)[number][0]> = {
   fertilizer: "fertilizer",
   protection: "pesticide",
   harvest: "yield",
+  sowing: "sowing",
 };
 
 // A stored layout can outlive the tool list it was written for. Drop ids that
@@ -162,7 +174,7 @@ export default function ToolsBar({
   const [openPanel, setOpenPanel] = useState<"tools" | "weather" | null>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
   // Which module dialogs have been opened at least once. `next/dynamic` fetches
-  // a component the moment it is first rendered, so mounting all five at
+  // a component the moment it is first rendered, so mounting all six at
   // `open={false}` — as this did before they were split out — would pull them in
   // on page load and the split would buy nothing. Once opened, a dialog stays
   // mounted, so closing it still animates and its form is where it was left.

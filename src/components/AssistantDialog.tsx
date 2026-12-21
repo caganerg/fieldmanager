@@ -24,9 +24,10 @@ import { Button } from "@/components/ui/button";
 import { useFieldData } from "@/components/FieldDataProvider";
 import { MAX_QUESTION_CHARS, type AssistantTopic } from "@/lib/ai";
 import { formatDecares, formatWater, methodLabel as irrigationMethodLabel } from "@/lib/irrigation";
-import { formatWeight, formatYield } from "@/lib/harvest";
+import { cropWithVariety, formatWeight, formatYield } from "@/lib/harvest";
 import { methodLabel as protectionMethodLabel, statusLabel } from "@/lib/protection";
 import type { RecordDraft } from "@/lib/record-draft";
+import { formatSeedKg, formatSeedRate, seedClassLabel } from "@/lib/sowing";
 import { t } from "@/lib/translations";
 import { formatDay } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ const TOPIC_LABELS: Record<AssistantTopic, string> = {
   soil: t.assistant.contextSoil,
   protection: t.assistant.contextProtection,
   harvest: t.assistant.contextHarvest,
+  sowing: t.assistant.contextSowing,
 };
 
 /**
@@ -67,6 +69,15 @@ function describeDraft(draft: RecordDraft): string {
       if (draft.crop) parts.push(draft.crop);
       if (draft.amount > 0) {
         parts.push(draft.mode === "total" ? formatWeight(draft.amount) : formatYield(draft.amount));
+      }
+      if (draft.areaSqm > 0) parts.push(formatDecares(draft.areaSqm));
+      break;
+    case "sowing":
+      if (draft.crop || draft.variety) parts.push(cropWithVariety(draft));
+      if (draft.seedClass) parts.push(seedClassLabel(draft.seedClass));
+      if (draft.lotNo) parts.push(t.sowing.lotShort.replace("{lot}", draft.lotNo));
+      if (draft.amount > 0) {
+        parts.push(draft.mode === "total" ? formatSeedKg(draft.amount) : formatSeedRate(draft.amount));
       }
       if (draft.areaSqm > 0) parts.push(formatDecares(draft.areaSqm));
       break;

@@ -22,6 +22,14 @@ export function readText(value: unknown, max: number): string {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
+/**
+ * The key two typed names are the same thing under: case and spacing ignored,
+ * with Turkish casing.
+ */
+export function nameKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+}
+
 /** Keeps plain calendar days only; anything else becomes "no date". */
 export function isoDay(value: unknown): string {
   if (typeof value !== "string") return "";

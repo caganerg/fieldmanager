@@ -22,6 +22,7 @@ import {
   type HarvestLog,
   type IrrigationLog,
   type ProtectionLog,
+  type SowingLog,
   type StoredDocument,
   type StoredField,
 } from "@/lib/field-data";
@@ -89,6 +90,7 @@ interface Snapshot {
   fertilizerLogs: FertilizerLog[];
   fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
+  sowingLogs: SowingLog[];
   harvestLogs: HarvestLog[];
   activities: ActivityItem[];
 }
@@ -125,7 +127,9 @@ interface FieldDataContextValue {
   setFertilizerTypes: Dispatch<SetStateAction<FertilizerType[]>>;
   protectionLogs: ProtectionLog[];
   setProtectionLogs: Dispatch<SetStateAction<ProtectionLog[]>>;
+  sowingLogs: SowingLog[];
   harvestLogs: HarvestLog[];
+  setSowingLogs: Dispatch<SetStateAction<SowingLog[]>>;
   setHarvestLogs: Dispatch<SetStateAction<HarvestLog[]>>;
   activities: ActivityItem[];
   setActivities: Dispatch<SetStateAction<ActivityItem[]>>;
@@ -195,6 +199,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   const [fertilizerLogs, setFertilizerLogs] = useState<FertilizerLog[]>([]);
   const [fertilizerTypes, setFertilizerTypes] = useState<FertilizerType[]>([]);
   const [protectionLogs, setProtectionLogs] = useState<ProtectionLog[]>([]);
+  const [sowingLogs, setSowingLogs] = useState<SowingLog[]>([]);
   const [harvestLogs, setHarvestLogs] = useState<HarvestLog[]>([]);
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
@@ -249,9 +254,10 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs(document.fertilizerLogs);
     setFertilizerTypes(document.fertilizerTypes);
     setProtectionLogs(document.protectionLogs);
-    // A document from before the slice existed has none; the server always
+    // A document from before these slices existed has none; the server always
     // sends it now, but a tab can outlive a deploy.
     setHarvestLogs(document.harvestLogs ?? []);
+    setSowingLogs(document.sowingLogs ?? []);
     setActivities(document.activities);
   }, []);
 
@@ -330,6 +336,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       fertilizerLogs,
       fertilizerTypes,
       protectionLogs,
+      sowingLogs,
       harvestLogs,
       activities,
     };
@@ -355,6 +362,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     fertilizerLogs,
     fertilizerTypes,
     protectionLogs,
+    sowingLogs,
     harvestLogs,
     activities,
   ]);
@@ -367,6 +375,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs(snapshot.fertilizerLogs);
     setFertilizerTypes(snapshot.fertilizerTypes);
     setProtectionLogs(snapshot.protectionLogs);
+    setSowingLogs(snapshot.sowingLogs);
     setHarvestLogs(snapshot.harvestLogs);
     setActivities(snapshot.activities);
   }, []);
@@ -511,6 +520,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       fertilizerLogs,
       fertilizerTypes,
       protectionLogs,
+      sowingLogs,
       harvestLogs,
       activities,
     });
@@ -525,6 +535,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     fertilizerLogs,
     fertilizerTypes,
     protectionLogs,
+    sowingLogs,
     harvestLogs,
     activities,
   ]);
@@ -626,6 +637,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setFertilizerLogs,
     setFertilizerTypes,
     setProtectionLogs,
+    setSowingLogs,
     setHarvestLogs,
     setActivities,
   });
@@ -658,7 +670,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         setFertilizerTypes: edit.setFertilizerTypes,
         protectionLogs,
         setProtectionLogs: edit.setProtectionLogs,
+        sowingLogs,
         harvestLogs,
+        setSowingLogs: edit.setSowingLogs,
         setHarvestLogs: edit.setHarvestLogs,
         activities,
         setActivities: edit.setActivities,

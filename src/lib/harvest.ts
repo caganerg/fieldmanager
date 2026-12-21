@@ -1,4 +1,4 @@
-import { compareDays, isoDay, quantity, readText, sanitizeRecords } from "@/lib/records";
+import { compareDays, isoDay, nameKey, quantity, readText, sanitizeRecords } from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -30,6 +30,10 @@ export interface HarvestLog {
   areaSqm: number;
   /** The weight that came off it, in kilograms. */
   totalKg: number;
+  /** The sowing it grew from (`sowing.ts`); empty when none was named. */
+  sowingId: string;
+  /** That sowing's variety, kept as text so it outlives the sowing record. */
+  variety: string;
 }
 
 /** How a person states the amount: per decare, or the whole weight. */
@@ -52,6 +56,8 @@ export function sanitizeHarvestLogs(value: unknown): HarvestLog[] {
     crop: readText(source.crop, 128),
     areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
     totalKg: quantity(source.totalKg, MAX_TOTAL_KG),
+    sowingId: readText(source.sowingId, 64),
+    variety: readText(source.variety, 128),
   }));
 }
 
@@ -81,6 +87,50 @@ export function formatWeight(kg: number): string {
     return `${(kg / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} t`;
   }
   return `${kg.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} kg`;
+}
+
+/** "Buğday (Bezostaja 1)", or whichever of the two is recorded. */
+export function cropWithVariety({ crop, variety }: { crop: string; variety: string }): string {
+  return crop && variety ? `${crop} (${variety})` : crop || variety;
+}
+
+export interface VarietyYield {
+  crop: string;
+  variety: string;
+  /** Every harvest's weight over every harvest's area. */
+  yield: number;
+  harvests: number;
+  fields: number;
+}
+
+/**
+ * What each variety has given on this farm: crops in alphabetical order, the
+ * best yield first within one. A harvest with no variety, no weight or no area
+ * says nothing about one and is left out. How many harvests and fields a figure
+ * rests on goes with it, because one good parcel is not a good variety.
+ */
+export function varietyYields(logs: HarvestLog[]): VarietyYield[] {
+  const groups = new Map<string, { crop: string; variety: string; logs: HarvestLog[] }>();
+  for (const log of logs) {
+    if (!log.variety.trim() || yieldPerDecare(log.totalKg, log.areaSqm) === null) continue;
+    const key = JSON.stringify([nameKey(log.crop), nameKey(log.variety)]);
+    const group = groups.get(key);
+    if (group) group.logs.push(log);
+    else groups.set(key, { crop: log.crop, variety: log.variety, logs: [log] });
+  }
+  return [...groups.values()]
+    .map(({ crop, variety, logs: own }) => {
+      const totalKg = own.reduce((sum, log) => sum + log.totalKg, 0);
+      const areaSqm = own.reduce((sum, log) => sum + log.areaSqm, 0);
+      return {
+        crop,
+        variety,
+        yield: yieldPerDecare(totalKg, areaSqm) ?? 0,
+        harvests: own.length,
+        fields: new Set(own.map((log) => log.fieldId)).size,
+      };
+    })
+    .sort((a, b) => nameKey(a.crop).localeCompare(nameKey(b.crop), "tr") || b.yield - a.yield);
 }
 
 /** Newest first; records without a usable date go to the bottom. */

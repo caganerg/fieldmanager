@@ -16,13 +16,23 @@ import { getPolygonArea } from "@/lib/geo";
 import {
   sanitizeHarvestLogs,
   totalKgFor,
+  varietyYields,
   yieldPerDecare,
   type HarvestEntryMode,
+  type HarvestLog,
 } from "@/lib/harvest";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
 import { parseRecordDrafts } from "@/lib/record-draft";
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
+import {
+  fieldAfterSowing,
+  sanitizeSowingLogs,
+  seedRate,
+  sowingForHarvest,
+  type SeedRateInput,
+  type SowingLog,
+} from "@/lib/sowing";
 
 /**
  * The fixtures in `shared/fixtures`: input-and-expected pairs for the
@@ -62,6 +72,26 @@ function apply(fn: string, input: unknown): unknown {
       };
       const totalKg = totalKgFor(mode, amount, areaSqm);
       return { totalKg, yield: yieldPerDecare(totalKg, areaSqm) };
+    }
+    case "varietyYields":
+      return varietyYields(input as HarvestLog[]);
+    case "sanitizeSowingLogs":
+      return sanitizeSowingLogs(input);
+    case "seedRate":
+      return seedRate(input as SeedRateInput);
+    case "sowingForHarvest": {
+      const { sowings, harvest } = input as {
+        sowings: SowingLog[];
+        harvest: { fieldId: string; crop: string; date: string };
+      };
+      return sowingForHarvest(sowings, harvest)?.id ?? null;
+    }
+    case "fieldAfterSowing": {
+      const { field, sowing } = input as {
+        field: Parameters<typeof fieldAfterSowing>[0];
+        sowing: Parameters<typeof fieldAfterSowing>[1];
+      };
+      return fieldAfterSowing(field, sowing);
     }
     case "sanitizeMessages":
       return sanitizeMessages(input);

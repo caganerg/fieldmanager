@@ -140,6 +140,24 @@ export const MIGRATIONS: readonly Migration[] = [
     area_sqm REAL NOT NULL, total_kg REAL NOT NULL
   );
   `,
+  // Sowing records, and the sowing a harvest grew from. The two columns have a
+  // default because a version that predates them still writes harvests without.
+  (db) => {
+    db.run(`
+      CREATE TABLE IF NOT EXISTS sowing_logs (
+        id TEXT PRIMARY KEY, position INTEGER NOT NULL,
+        field_id TEXT NOT NULL, field_name TEXT NOT NULL,
+        date TEXT NOT NULL, crop TEXT NOT NULL, variety TEXT NOT NULL,
+        seed_class TEXT NOT NULL, lot_no TEXT NOT NULL,
+        area_sqm REAL NOT NULL, seed_kg REAL NOT NULL
+      )
+    `);
+    const columns = db.query("PRAGMA table_info(harvest_logs)").all() as { name: string }[];
+    for (const name of ["sowing_id", "variety"]) {
+      if (columns.some((column) => column.name === name)) continue;
+      db.run(`ALTER TABLE harvest_logs ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+    }
+  },
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -188,9 +206,19 @@ const SLICES = [
     ],
   } satisfies Slice<"protectionLogs">,
   {
+    key: "sowingLogs",
+    table: "sowing_logs",
+    properties: [
+      "id", "fieldId", "fieldName", "date", "crop", "variety", "seedClass", "lotNo", "areaSqm",
+      "seedKg",
+    ],
+  } satisfies Slice<"sowingLogs">,
+  {
     key: "harvestLogs",
     table: "harvest_logs",
-    properties: ["id", "fieldId", "fieldName", "date", "crop", "areaSqm", "totalKg"],
+    properties: [
+      "id", "fieldId", "fieldName", "date", "crop", "areaSqm", "totalKg", "sowingId", "variety",
+    ],
   } satisfies Slice<"harvestLogs">,
   {
     key: "activities",

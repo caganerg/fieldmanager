@@ -153,8 +153,8 @@ decision first.
 
 ## Field data lives on the server
 
-Fields, groups, soil analyses, the irrigation, fertilization and crop protection
-records and the activity log are kept in a SQLite database on the host,
+Fields, groups, soil analyses, the sowing, irrigation, fertilization, crop
+protection and harvest records and the activity log are kept in a SQLite database on the host,
 `fieldmanager.db`, written through `src/app/api/data/route.ts` and
 `src/lib/server/data-store.ts`. `FIELDMANAGER_DATA_DIR` selects the directory and
 defaults to `./data`, which is gitignored.
@@ -246,8 +246,8 @@ values, `sanitizeRecords` for the list, `compareDays` for "newest first,
 undated last", and `draftNumber` for a form's figures. A new slice is written
 with these rather than another copy of them. The ceilings are applied in two
 places, and the difference is behaviour: the slices `field-data.ts` limits are
-cut as they arrive, before anything is dropped, and the soil, irrigation, crop
-protection and harvest records are cut by `sanitizeData` after sanitising.
+cut as they arrive, before anything is dropped, and the soil, sowing, irrigation,
+crop protection and harvest records are cut by `sanitizeData` after sanitising.
 Moving one from one to the other changes what is kept; add the fixture first.
 
 A save still replaces every slice, because the client still sends the document
@@ -288,6 +288,32 @@ second, so one figure is stored and the screen cannot show two that disagree.
 The area is the record's own, not the field's, so redrawing a parcel does not
 change what last year yielded. `HarvestEntry` is the one form, used by the
 module dialog and, compact, by the side panel under the harvest date.
+
+Sowing records (`src/lib/sowing.ts`, the `sowingLogs` slice) are what keeps a
+field's past: `cropType` and `plantDate` on the field hold one season and are
+typed over by the next. A record is one variety from one lot on one area, and
+its rate in kg/da is worked out from the weight and the area like a yield. The
+dialog offers to bring the field up to date with the record, in the same undo
+step, and `fieldAfterSowing` says what that changes: nothing when the field was
+sown again since, and the expected harvest only when it is not after the
+sowing, because it was then the last crop's.
+
+A harvest names the sowing it came from (`sowingId`) and keeps that sowing's
+`variety` beside it as text, the same denormalisation as the field name.
+`sowingForHarvest` offers the sowing, and offers none when two varieties fit:
+`varietyYields` compares varieties by these records, and a harvest under the
+wrong one cannot be told apart later. Do not make it guess. `varietyYields`
+goes with the number of harvests and fields behind each figure, on screen and
+in the prompt.
+
+The seed classes are the names on the label. Limits a regulation sets (isolation
+distances, previous-crop years, declaration dates) are not in the source; they
+change, and one belongs in `shared/` with its source and date if it is added.
+
+The side panel's form in `page.tsx` is a copy of the field, and other things
+change the field under it: a sowing record, an undo, another session.
+`formAfterChange` takes over what changed and leaves what somebody has typed;
+without it the next save in the panel puts the old values back.
 
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the
@@ -363,9 +389,9 @@ dashboard and the data provider are only mounted for a signed-in browser, so
 
 ## The assistant
 
-There is one assistant, reachable from five places: the "Ask AI" tool in the
-header, and a button in each of the fertilization, soil, crop protection and
-harvest dialogs. They share
+There is one assistant, reachable from six places: the "Ask AI" tool in the
+header, and a button in each of the fertilization, soil, crop protection,
+harvest and sowing dialogs. They share
 one conversation, owned by `src/components/AssistantProvider.tsx` and drawn by
 `AssistantDialog`. Three chat surfaces with three histories is exactly the split
 this avoids — the entry points differ only in the *context* they attach to the
@@ -401,9 +427,11 @@ spray that was only pencilled in is the failure worth designing against. A
 make, all three, since a yield alone cannot tell a whole parcel from a corner —
 beside its fertilisation, watering and latest analysis, which are what a change
 in yield is read against; a `fertilizer` one gets the last few harvests too,
-because the yield is what a dose is aimed at. A
-`general` one gets a register of the fields, with each one's latest and average
-yield in a clause, and the record counts, and none of the detail. Measurements are rendered with the band
+because the yield is what a dose is aimed at. A `sowing` one gets that field's
+sowings and harvests, and the average yield of each variety over the whole
+farm. A
+`general` one gets a register of the fields, with each one's last sowing and
+its latest and average yield in a clause, and the record counts, and none of the detail. Measurements are rendered with the band
 they fall in ("Organik Madde 1.4 % (Düşük)") using the same `rateMeasurement`
 the dialogs display, so the answer and the screen cannot disagree about what
 counts as low. The caps at the top of the file are a token budget, not a
@@ -431,7 +459,7 @@ than the answer. Do not widen that retry to other errors.
 
 The assistant can propose a record, and only propose it. Told "we watered the
 north field yesterday", it answers with a draft, and the draft opens the
-irrigation, fertilisation, crop protection or harvest form filled in; the
+irrigation, fertilisation, crop protection, harvest or sowing form filled in; the
 person checks it and presses save. Nothing the model says is written to the
 document: a record is a measurement, and a wrong dose typed by a model would
 look like every right one. Do not add a path that saves a draft without the

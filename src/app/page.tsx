@@ -12,6 +12,7 @@ import type { LatLngTuple } from "leaflet";
 import HistoryControls from "@/components/HistoryControls";
 import OverviewStrip from "@/components/OverviewStrip";
 import FieldHarvestPanel from "@/components/FieldHarvestPanel";
+import FieldSowingLine from "@/components/FieldSowingLine";
 import ToolsBar from "@/components/ToolsBar";
 import UsersMenu from "@/components/UsersMenu";
 import FieldDataProvider, { useFieldData, type SyncStatus } from "@/components/FieldDataProvider";
@@ -54,6 +55,30 @@ function fieldValuesFrom(form: FieldForm) {
     groupId: form.groupId === "unassigned" ? undefined : form.groupId,
     color: form.color || undefined,
   };
+}
+
+// The form a field opens with.
+function formFrom(field: FieldPolygon): FieldForm {
+  return {
+    name: field.name,
+    cropType: field.cropType || "",
+    plantDate: field.plantDate ? field.plantDate.toISOString().split('T')[0] : "",
+    harvestDate: field.harvestDate ? field.harvestDate.toISOString().split('T')[0] : "",
+    groupId: field.groupId || "unassigned",
+    color: field.color || ""
+  };
+}
+
+// The form after its field changed underneath it. Only what changed is taken
+// over, so something typed and not saved yet stays.
+function formAfterChange(form: FieldForm, before: FieldPolygon, after: FieldPolygon): FieldForm {
+  const from = formFrom(before);
+  const to = formFrom(after);
+  const next = { ...form };
+  for (const key of Object.keys(to) as (keyof FieldForm)[]) {
+    if (from[key] !== to[key]) next[key] = to[key];
+  }
+  return next;
 }
 
 // A list with the item `fromId` moved to where `toId` is; null when either is
@@ -214,14 +239,7 @@ function Dashboard() {
       setSelectedFieldId(id);
       setSelectedGroupId(null);
       setPendingCoordinates(null);
-      setFormData({
-        name: field.name,
-        cropType: field.cropType || "",
-        plantDate: field.plantDate ? field.plantDate.toISOString().split('T')[0] : "",
-        harvestDate: field.harvestDate ? field.harvestDate.toISOString().split('T')[0] : "",
-        groupId: field.groupId || "unassigned",
-        color: field.color || ""
-      });
+      setFormData(formFrom(field));
     }
   };
 
@@ -378,6 +396,17 @@ function Dashboard() {
 
   // Where the view is, rather than the name of the view.
   const selectedField = fields.find(f => f.id === selectedFieldId);
+
+  // The form is a copy, and a sowing record or an undo changes the field under
+  // it; left alone, the next save here would put the old values back.
+  const [formField, setFormField] = useState<FieldPolygon | undefined>(undefined);
+  if (selectedField !== formField) {
+    setFormField(selectedField);
+    if (selectedField && formField?.id === selectedField.id) {
+      setFormData(formAfterChange(formData, formField, selectedField));
+    }
+  }
+
   const crumbGroup = groups.find(g => g.id === (selectedField ? selectedField.groupId : selectedGroupId));
   const breadcrumb = (
     <span className="flex items-center gap-1.5 min-w-0">
@@ -889,6 +918,7 @@ function Dashboard() {
                     value={formData.plantDate}
                     onChange={(e) => setFormData({ ...formData, plantDate: e.target.value })}
                   />
+                  {!pendingCoordinates && selectedFieldId && <FieldSowingLine fieldId={selectedFieldId} />}
                 </div>
 
                 <div className="space-y-2">

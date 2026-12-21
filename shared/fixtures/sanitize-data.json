@@ -141,6 +141,7 @@
             "notes": "Hava 30 °C altındayken bırakılacak."
           }
         ],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           {
@@ -293,6 +294,7 @@
             "notes": "Hava 30 °C altındayken bırakılacak."
           }
         ],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           {
@@ -323,6 +325,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }
@@ -338,6 +341,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }
@@ -448,6 +452,7 @@
             "date": "2026-02-30"
           }
         ],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           {
@@ -563,6 +568,7 @@
             "notes": ""
           }
         ],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           {
@@ -595,6 +601,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": [
           {
@@ -681,6 +688,7 @@
             "notes": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
           }
         ],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }
@@ -744,6 +752,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }
@@ -783,6 +792,7 @@
         "fertilizerLogs": [],
         "fertilizerTypes": [],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }
@@ -850,6 +860,7 @@
           }
         ],
         "protectionLogs": [],
+        "sowingLogs": [],
         "harvestLogs": [],
         "activities": []
       }

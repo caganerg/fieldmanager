@@ -81,9 +81,9 @@ test("a yield question reads the field's harvests, with the yield worked out", a
         { id: "f2", name: "Güney", coordinates: square },
       ],
       harvestLogs: [
-        { id: "h1", fieldId: "f1", fieldName: "Kuzey", date: "2025-07-01", crop: "Buğday", areaSqm: 12000, totalKg: 4800 },
-        { id: "h2", fieldId: "f1", fieldName: "Kuzey", date: "2026-07-02", crop: "Buğday", areaSqm: 12000, totalKg: 5400 },
-        { id: "h3", fieldId: "f2", fieldName: "Güney", date: "2026-07-03", crop: "Arpa", areaSqm: 10000, totalKg: 3000 },
+        { id: "h1", fieldId: "f1", fieldName: "Kuzey", date: "2025-07-01", crop: "Buğday", areaSqm: 12000, totalKg: 4800, sowingId: "", variety: "" },
+        { id: "h2", fieldId: "f1", fieldName: "Kuzey", date: "2026-07-02", crop: "Buğday", areaSqm: 12000, totalKg: 5400, sowingId: "", variety: "" },
+        { id: "h3", fieldId: "f2", fieldName: "Güney", date: "2026-07-03", crop: "Arpa", areaSqm: 10000, totalKg: 3000, sowingId: "", variety: "" },
       ],
       fertilizerLogs: [
         { id: "l1", fieldId: "f1", fieldName: "Kuzey", date: "2026-04-01", type: "DAP (18-46-0)", amount: "20 kg/da" },
@@ -113,6 +113,45 @@ test("a yield question reads the field's harvests, with the yield worked out", a
   expect(general).toContain("last yield: 300 kg/da (2026-07-03)");
   expect(general).toContain("- harvest records: 3");
   expect(general).not.toContain("4.800 kg");
+});
+
+test("a sowing question reads the rotation and what each variety has yielded", async () => {
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        { id: "f1", name: "Kuzey", coordinates: square, cropType: "Buğday" },
+        { id: "f2", name: "Güney", coordinates: square },
+      ],
+      sowingLogs: [
+        { id: "w1", fieldId: "f1", fieldName: "Kuzey", date: "2024-10-10", crop: "Arpa", variety: "Tarm 92", seedClass: "", lotNo: "", areaSqm: 12000, seedKg: 0 },
+        { id: "w2", fieldId: "f1", fieldName: "Kuzey", date: "2025-10-12", crop: "Buğday", variety: "Bezostaja 1", seedClass: "certified1", lotNo: "TR.38", areaSqm: 12000, seedKg: 240 },
+        { id: "w3", fieldId: "f2", fieldName: "Güney", date: "2025-10-13", crop: "Buğday", variety: "Esperia", seedClass: "farmSaved", lotNo: "", areaSqm: 10000, seedKg: 200 },
+      ],
+      harvestLogs: [
+        { id: "h1", fieldId: "f1", fieldName: "Kuzey", date: "2026-07-02", crop: "Buğday", areaSqm: 12000, totalKg: 5400, sowingId: "w2", variety: "Bezostaja 1" },
+        { id: "h2", fieldId: "f2", fieldName: "Güney", date: "2026-07-03", crop: "Buğday", areaSqm: 10000, totalKg: 4000, sowingId: "w3", variety: "Esperia" },
+      ],
+    },
+    0
+  );
+
+  const prompt = await buildSystemPrompt("sowing", "f1");
+  expect(prompt).toContain(
+    "- 2025-10-12: Buğday, variety Bezostaja 1, class Sertifikalı I, lot TR.38, 12 da, 240 kg seed = 20 kg/da"
+  );
+  // What was not recorded is not filled in.
+  expect(prompt).toContain("- 2024-10-10: Arpa, variety Tarm 92, 12 da\n");
+  expect(prompt.indexOf("2025-10-12")).toBeLessThan(prompt.indexOf("2024-10-10"));
+  // Another field's seed is not this field's rotation, but its yield counts
+  // towards the variety's.
+  expect(prompt).not.toContain("2025-10-13");
+  expect(prompt).toContain("- Buğday (Esperia): 400 kg/da over 1 harvests on 1 fields");
+
+  expect(await buildSystemPrompt("harvest", "f1")).toContain("Buğday, variety Bezostaja 1, 5.400 kg from 12 da");
+  const general = await buildSystemPrompt("general", "");
+  expect(general).toContain("last sowing: Buğday (Bezostaja 1) (2025-10-12)");
+  expect(general).toContain("- sowing records: 3");
 });
 
 test("drafting is explained only to an account that may save, with the ids and the day", async () => {

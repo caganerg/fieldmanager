@@ -82,9 +82,10 @@ export interface AiMessage {
  * prompt and decides what the route puts in front of the model — a soil
  * question wants the analyses, a fertilisation question wants those plus what
  * has already been applied, a crop protection question wants the treatments,
- * a yield question wants the harvests and what went into the field before them.
+ * a yield question wants the harvests and what went into the field before them,
+ * a sowing question wants the rotation and what each variety has yielded.
  */
-export const ASSISTANT_TOPICS = ["general", "fertilizer", "soil", "protection", "harvest"] as const;
+export const ASSISTANT_TOPICS = ["general", "fertilizer", "soil", "protection", "harvest", "sowing"] as const;
 export type AssistantTopic = (typeof ASSISTANT_TOPICS)[number];
 
 // Ceilings, not expectations. A model call costs money per token, so unlike the

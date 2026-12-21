@@ -12,7 +12,9 @@
           "date": "2026-07-02",
           "crop": "Buğday",
           "areaSqm": 12000,
-          "totalKg": 5400
+          "totalKg": 5400,
+          "sowingId": "s1",
+          "variety": "Bezostaja 1"
         }
       ],
       "expected": [
@@ -23,7 +25,9 @@
           "date": "2026-07-02",
           "crop": "Buğday",
           "areaSqm": 12000,
-          "totalKg": 5400
+          "totalKg": 5400,
+          "sowingId": "s1",
+          "variety": "Bezostaja 1"
         }
       ]
     },
@@ -49,7 +53,9 @@
           "date": "2026-07-02",
           "crop": "",
           "areaSqm": 0,
-          "totalKg": 0
+          "totalKg": 0,
+          "sowingId": "",
+          "variety": ""
         },
         {
           "id": "h3",
@@ -58,7 +64,9 @@
           "date": "",
           "crop": "",
           "areaSqm": 1000000000,
-          "totalKg": 0
+          "totalKg": 0,
+          "sowingId": "",
+          "variety": ""
         }
       ]
     },

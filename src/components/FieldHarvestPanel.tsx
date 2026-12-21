@@ -5,6 +5,7 @@ import { Trash2, TrendingUp } from "lucide-react";
 import { t } from "@/lib/translations";
 import { formatDay } from "@/lib/utils";
 import {
+  cropWithVariety,
   formatWeight,
   formatYield,
   summarizeHarvests,
@@ -67,7 +68,7 @@ export default function FieldHarvestPanel({ field }: { field: FieldPolygon }) {
               <li key={log.id} className="group flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400 truncate">
                   {formatDay(log.date) || "—"}
-                  {log.crop && ` · ${log.crop}`}
+                  {(log.crop || log.variety) && ` · ${cropWithVariety(log)}`}
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   <span className="font-medium text-zinc-800 dark:text-zinc-200">

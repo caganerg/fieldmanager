@@ -7,9 +7,11 @@ import { formatDay } from "@/lib/utils";
 import { formatArea, formatDecares } from "@/lib/irrigation";
 import {
   byNewestHarvest,
+  cropWithVariety,
   formatWeight,
   formatYield,
   summarizeHarvests,
+  varietyYields,
   yieldPerDecare,
   type HarvestDraft,
   type HarvestLog,
@@ -101,6 +103,8 @@ export default function HarvestDialog({
       .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   }, [logs, fields]);
 
+  const varieties = useMemo(() => varietyYields(logs), [logs]);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
@@ -131,7 +135,7 @@ export default function HarvestDialog({
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                   <CalendarClock className="w-3 h-3" />
                   {formatDay(summary.last.date) || "—"}
-                  {summary.last.crop && ` · ${summary.last.crop}`}
+                  {(summary.last.crop || summary.last.variety) && ` · ${cropWithVariety(summary.last)}`}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -190,7 +194,7 @@ export default function HarvestDialog({
                     <span className="flex items-center gap-2 shrink-0">
                       <span className="text-zinc-400">
                         {formatDay(log.date)}
-                        {log.crop && ` · ${log.crop}`}
+                        {(log.crop || log.variety) && ` · ${cropWithVariety(log)}`}
                       </span>
                       <span className="font-medium text-brand-600 dark:text-brand-400">
                         {value === null ? "—" : formatYield(value)}
@@ -199,6 +203,38 @@ export default function HarvestDialog({
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {varieties.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+                {t.harvest.varietyTitle}
+              </h4>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {varieties.map((item) => (
+                  <div
+                    key={`${item.crop}:${item.variety}`}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-lg border bg-zinc-50/50 dark:bg-zinc-900/50 text-xs"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="font-semibold text-zinc-800 dark:text-zinc-200">{item.variety}</span>
+                      {item.crop && <span className="text-zinc-400 ml-2">{item.crop}</span>}
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span className="text-zinc-400">
+                        {t.harvest.varietyBasis
+                          .replace("{harvests}", String(item.harvests))
+                          .replace("{fields}", String(item.fields))}
+                      </span>
+                      <span className="font-medium text-brand-600 dark:text-brand-400">
+                        {formatYield(item.yield)}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[10px] text-zinc-400">{t.harvest.varietyNote}</p>
             </div>
           )}
 
@@ -224,7 +260,7 @@ export default function HarvestDialog({
                           {formatDay(log.date) || "—"}
                         </span>
                         <span className="text-zinc-400 ml-2 truncate">
-                          {[log.crop, formatDecares(log.areaSqm)].filter(Boolean).join(" · ")}
+                          {[cropWithVariety(log), formatDecares(log.areaSqm)].filter(Boolean).join(" · ")}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">

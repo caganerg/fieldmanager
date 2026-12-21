@@ -1,0 +1,143 @@
+{
+  "function": "varietyYields",
+  "$comment": "The average is weight over area across the harvests, not the mean of their yields, so a corner of a field does not count as much as a whole one.",
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "harvests of one variety are weighed by area, whatever the spelling",
+      "input": [
+        {
+          "id": "1",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 30000,
+          "totalKg": 12000,
+          "sowingId": "",
+          "variety": "Bezostaja 1"
+        },
+        {
+          "id": "2",
+          "fieldId": "f2",
+          "fieldName": "f2",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 10000,
+          "totalKg": 6000,
+          "sowingId": "",
+          "variety": " bezostaja  1"
+        },
+        {
+          "id": "3",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 10000,
+          "totalKg": 5000,
+          "sowingId": "",
+          "variety": "Esperia"
+        }
+      ],
+      "expected": [
+        {
+          "crop": "Buğday",
+          "variety": "Esperia",
+          "yield": 500,
+          "harvests": 1,
+          "fields": 1
+        },
+        {
+          "crop": "Buğday",
+          "variety": "Bezostaja 1",
+          "yield": 450,
+          "harvests": 2,
+          "fields": 2
+        }
+      ]
+    },
+    {
+      "name": "crops are kept apart, in Turkish alphabetical order",
+      "input": [
+        {
+          "id": "1",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Şeker pancarı",
+          "areaSqm": 10000,
+          "totalKg": 3000,
+          "sowingId": "",
+          "variety": "Aynı"
+        },
+        {
+          "id": "2",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Susam",
+          "areaSqm": 10000,
+          "totalKg": 2000,
+          "sowingId": "",
+          "variety": "Aynı"
+        }
+      ],
+      "expected": [
+        {
+          "crop": "Susam",
+          "variety": "Aynı",
+          "yield": 200,
+          "harvests": 1,
+          "fields": 1
+        },
+        {
+          "crop": "Şeker pancarı",
+          "variety": "Aynı",
+          "yield": 300,
+          "harvests": 1,
+          "fields": 1
+        }
+      ]
+    },
+    {
+      "name": "a harvest with no variety, no area or no weight says nothing",
+      "input": [
+        {
+          "id": "1",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 10000,
+          "totalKg": 3000,
+          "sowingId": "",
+          "variety": ""
+        },
+        {
+          "id": "2",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 0,
+          "totalKg": 3000,
+          "sowingId": "",
+          "variety": "Esperia"
+        },
+        {
+          "id": "3",
+          "fieldId": "f1",
+          "fieldName": "f1",
+          "date": "2026-07-02",
+          "crop": "Buğday",
+          "areaSqm": 10000,
+          "totalKg": 0,
+          "sowingId": "",
+          "variety": "Esperia"
+        }
+      ],
+      "expected": []
+    }
+  ]
+}

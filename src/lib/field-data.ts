@@ -1,8 +1,9 @@
 import { sanitizeHarvestLogs, type HarvestLog } from "@/lib/harvest";
 import { sanitizeIrrigationLogs, type IrrigationLog } from "@/lib/irrigation";
 import { sanitizeProtectionLogs, type ProtectionLog } from "@/lib/protection";
-import { MAX_ID, asRecord, oneOf, readText, sanitizeRecords } from "@/lib/records";
+import { MAX_ID, asRecord, nameKey, oneOf, readText, sanitizeRecords } from "@/lib/records";
 import { sanitizeAnalyses, type SoilAnalysis } from "@/lib/soil";
+import { sanitizeSowingLogs, type SowingLog } from "@/lib/sowing";
 import {
   ACTIVITY_LIMIT,
   ACTIVITY_TYPES,
@@ -36,6 +37,7 @@ const LIMITS = {
   fertilizerLogs: 10000,
   fertilizerTypes: 500,
   protectionLogs: 10000,
+  sowingLogs: 10000,
   harvestLogs: 10000,
   activities: ACTIVITY_LIMIT,
 } as const;
@@ -97,7 +99,7 @@ export interface FertilizerType {
 
 /** The key two fertiliser names are the same product under. */
 export function fertilizerTypeKey(name: string): string {
-  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+  return nameKey(name);
 }
 
 /** The parts of the document the app actually edits. */
@@ -109,6 +111,7 @@ export interface FieldData {
   fertilizerLogs: FertilizerLog[];
   fertilizerTypes: FertilizerType[];
   protectionLogs: ProtectionLog[];
+  sowingLogs: SowingLog[];
   harvestLogs: HarvestLog[];
   activities: ActivityItem[];
 }
@@ -129,6 +132,7 @@ export function emptyData(): FieldData {
     fertilizerLogs: [],
     fertilizerTypes: [],
     protectionLogs: [],
+    sowingLogs: [],
     harvestLogs: [],
     activities: [],
   };
@@ -289,9 +293,10 @@ export function sanitizeData(value: unknown): FieldData {
     fertilizerLogs: sanitizeFertilizerLogs(source.fertilizerLogs),
     fertilizerTypes: sanitizeFertilizerTypes(source.fertilizerTypes),
     protectionLogs: sanitizeProtectionLogs(source.protectionLogs).slice(0, LIMITS.protectionLogs),
+    sowingLogs: sanitizeSowingLogs(source.sowingLogs).slice(0, LIMITS.sowingLogs),
     harvestLogs: sanitizeHarvestLogs(source.harvestLogs).slice(0, LIMITS.harvestLogs),
     activities: sanitizeActivities(source.activities),
   };
 }
 
-export type { HarvestLog, IrrigationLog, ProtectionLog, SoilAnalysis };
+export type { HarvestLog, IrrigationLog, ProtectionLog, SoilAnalysis, SowingLog };

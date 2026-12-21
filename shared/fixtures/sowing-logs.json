@@ -1,0 +1,76 @@
+{
+  "function": "sanitizeSowingLogs",
+  "$comment": "A sowing keeps the weight of seed and the sown area; the rate is derived from them. The seed weight may be missing, and a class nobody has heard of reads as not stated rather than as one of the real ones.",
+  "cases": [
+    {
+      "name": "a whole record passes through",
+      "input": [
+        {
+          "id": "s1",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "date": "2025-10-12",
+          "crop": "Buğday",
+          "variety": "Bezostaja 1",
+          "seedClass": "certified1",
+          "lotNo": "TR.38.25.0001.0001",
+          "areaSqm": 12000,
+          "seedKg": 240
+        }
+      ],
+      "expected": [
+        {
+          "id": "s1",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "date": "2025-10-12",
+          "crop": "Buğday",
+          "variety": "Bezostaja 1",
+          "seedClass": "certified1",
+          "lotNo": "TR.38.25.0001.0001",
+          "areaSqm": 12000,
+          "seedKg": 240
+        }
+      ]
+    },
+    {
+      "name": "junk reads as not recorded, and a record with no id is dropped",
+      "input": [
+        {
+          "fieldId": "f1",
+          "crop": "Buğday"
+        },
+        {
+          "id": "s2",
+          "date": "2025-10-12T10:00:00.000Z",
+          "crop": 7,
+          "seedClass": "best",
+          "areaSqm": -1,
+          "seedKg": "240"
+        },
+        "not a record"
+      ],
+      "expected": [
+        {
+          "id": "s2",
+          "fieldId": "",
+          "fieldName": "",
+          "date": "2025-10-12",
+          "crop": "",
+          "variety": "",
+          "seedClass": "",
+          "lotNo": "",
+          "areaSqm": 0,
+          "seedKg": 0
+        }
+      ]
+    },
+    {
+      "name": "not a list is no records",
+      "input": {
+        "id": "s1"
+      },
+      "expected": []
+    }
+  ]
+}

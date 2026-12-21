@@ -7,7 +7,8 @@ import {
 } from "@/lib/protection";
 import type { HarvestEntryMode } from "@/lib/harvest";
 import type { AiMessage } from "@/lib/ai";
-import { asRecord, isoDay, MAX_ID, quantity, readText } from "@/lib/records";
+import { asRecord, isoDay, MAX_ID, nameKey, quantity, readText } from "@/lib/records";
+import { SEED_CLASSES, type SeedClass } from "@/lib/sowing";
 
 /**
  * Records the assistant proposes, and nothing more than proposes.
@@ -31,7 +32,7 @@ import { asRecord, isoDay, MAX_ID, quantity, readText } from "@/lib/records";
  * against the same types.
  */
 
-export const DRAFT_KINDS = ["irrigation", "fertilizer", "protection", "harvest"] as const;
+export const DRAFT_KINDS = ["irrigation", "fertilizer", "protection", "harvest", "sowing"] as const;
 export type DraftKind = (typeof DRAFT_KINDS)[number];
 
 /** The fenced block's language tag; the system prompt shows it to the model. */
@@ -89,11 +90,24 @@ export interface HarvestDraftProposal extends DraftBase {
   amount: number;
 }
 
+export interface SowingDraftProposal extends DraftBase {
+  kind: "sowing";
+  crop: string;
+  variety: string;
+  seedClass: SeedClass | null;
+  lotNo: string;
+  areaSqm: number;
+  /** Which figure the person gave: a rate per decare or the whole weight. */
+  mode: HarvestEntryMode;
+  amount: number;
+}
+
 export type RecordDraft =
   | IrrigationDraftProposal
   | FertilizerDraftProposal
   | ProtectionDraftProposal
-  | HarvestDraftProposal;
+  | HarvestDraftProposal
+  | SowingDraftProposal;
 
 /** A turn of the thread as the dialog holds it: the text, and any drafts it came with. */
 export interface ThreadMessage extends AiMessage {
@@ -111,10 +125,6 @@ function nullable<T extends string>(value: unknown, options: readonly T[]): T | 
   return typeof value === "string" && (options as readonly string[]).includes(value)
     ? (value as T)
     : null;
-}
-
-function nameKey(name: string): string {
-  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
 }
 
 interface FieldRef {
@@ -195,6 +205,22 @@ function readDraft(value: unknown, fields: FieldRef[], fallbackId: string): Reco
         areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
         mode: totalKg > 0 ? "total" : "perDecare",
         amount: totalKg > 0 ? totalKg : perDecare,
+      };
+    }
+    case "sowing": {
+      // The weight wins here too: it is what came out of the bags.
+      const seedKg = quantity(source.seedKg, MAX_TOTAL_KG);
+      const perDecare = quantity(source.seedKgPerDa, MAX_KG_PER_DA);
+      return {
+        kind,
+        ...base,
+        crop: readText(source.crop, MAX_NAME).trim(),
+        variety: readText(source.variety, MAX_NAME).trim(),
+        seedClass: nullable(source.seedClass, SEED_CLASSES),
+        lotNo: readText(source.lotNo, 64).trim(),
+        areaSqm: quantity(source.areaSqm, MAX_AREA_SQM),
+        mode: seedKg > 0 ? "total" : "perDecare",
+        amount: seedKg > 0 ? seedKg : perDecare,
       };
     }
   }

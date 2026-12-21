@@ -1,0 +1,67 @@
+{
+  "function": "seedRate",
+  "$comment": "kg/da = seeds per m² × thousand-grain weight ÷ 1000 ÷ (purity × germination). A missing figure or a percentage over a hundred gives no rate rather than a wrong one.",
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "seed that is all pure and all germinates needs no more than the stand",
+      "input": {
+        "seedsPerSqm": 500,
+        "thousandGrainG": 40,
+        "purityPercent": 100,
+        "germinationPercent": 100
+      },
+      "expected": 20
+    },
+    {
+      "name": "what will not come up is added",
+      "input": {
+        "seedsPerSqm": 400,
+        "thousandGrainG": 45,
+        "purityPercent": 90,
+        "germinationPercent": 80
+      },
+      "expected": 25
+    },
+    {
+      "name": "a label's percentages",
+      "input": {
+        "seedsPerSqm": 450,
+        "thousandGrainG": 40,
+        "purityPercent": 98,
+        "germinationPercent": 92
+      },
+      "expected": 19.9645075421
+    },
+    {
+      "name": "small seed keeps its grams",
+      "input": {
+        "seedsPerSqm": 8,
+        "thousandGrainG": 3,
+        "purityPercent": 100,
+        "germinationPercent": 80
+      },
+      "expected": 0.03
+    },
+    {
+      "name": "a missing figure is no rate",
+      "input": {
+        "seedsPerSqm": 450,
+        "thousandGrainG": 40,
+        "purityPercent": 98,
+        "germinationPercent": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "more than a hundred percent is no rate",
+      "input": {
+        "seedsPerSqm": 450,
+        "thousandGrainG": 40,
+        "purityPercent": 980,
+        "germinationPercent": 92
+      },
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "function": "fieldAfterSowing",
+  "$comment": "What a new sowing record changes on the field it was sown on. The expected harvest is cleared only when it is not after the sowing, because it was then the last crop's; left there it would colour the parcel as due.",
+  "cases": [
+    {
+      "name": "a field with nothing on it takes both",
+      "input": {
+        "field": {
+          "cropType": "",
+          "plantDate": "",
+          "harvestDate": ""
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": {
+        "cropType": "Buğday",
+        "plantDate": "2026-10-12",
+        "clearHarvest": false
+      }
+    },
+    {
+      "name": "last season's crop, sowing and expected harvest give way",
+      "input": {
+        "field": {
+          "cropType": "Mısır",
+          "plantDate": "2026-05-01",
+          "harvestDate": "2026-09-20"
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": {
+        "cropType": "Buğday",
+        "plantDate": "2026-10-12",
+        "clearHarvest": true
+      }
+    },
+    {
+      "name": "an expected harvest after the sowing is kept",
+      "input": {
+        "field": {
+          "cropType": "Buğday",
+          "plantDate": "2025-10-10",
+          "harvestDate": "2027-07-01"
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": {
+        "cropType": "Buğday",
+        "plantDate": "2026-10-12",
+        "clearHarvest": false
+      }
+    },
+    {
+      "name": "the field's own spelling of the crop is kept",
+      "input": {
+        "field": {
+          "cropType": "buğday",
+          "plantDate": "",
+          "harvestDate": ""
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": {
+        "cropType": "buğday",
+        "plantDate": "2026-10-12",
+        "clearHarvest": false
+      }
+    },
+    {
+      "name": "an older season being filled in changes nothing",
+      "input": {
+        "field": {
+          "cropType": "Mısır",
+          "plantDate": "2027-05-01",
+          "harvestDate": ""
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a field that says so already has nothing to change",
+      "input": {
+        "field": {
+          "cropType": "Buğday",
+          "plantDate": "2026-10-12",
+          "harvestDate": "2027-07-01"
+        },
+        "sowing": {
+          "crop": "Buğday",
+          "date": "2026-10-12"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "a record without a crop or a day changes nothing",
+      "input": {
+        "field": {
+          "cropType": "Mısır",
+          "plantDate": "",
+          "harvestDate": ""
+        },
+        "sowing": {
+          "crop": "",
+          "date": ""
+        }
+      },
+      "expected": null
+    }
+  ]
+}
