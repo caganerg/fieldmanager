@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
+import { SELECT_CLASS, FieldSelect, RowDeleteButton, draftFieldId, type DraftProps } from "@/components/RecordControls";
 import {
   IRRIGATION_METHODS,
   addDays,
@@ -99,7 +99,7 @@ export default function IrrigationDialog({
   // draft left blank keeps the form's default: the whole parcel, today, drip.
   useEffect(() => {
     if (proposal?.kind !== "irrigation") return;
-    const fieldId = proposal.fieldId || selectedFieldId || fields[0]?.id || "";
+    const fieldId = draftFieldId(proposal, fields);
     const fresh = createDraft(fieldId, areaByField.get(fieldId) ?? 0);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft({
@@ -112,7 +112,7 @@ export default function IrrigationDialog({
     });
     setError(null);
     onDraftApplied?.();
-  }, [proposal, selectedFieldId, fields, areaByField, onDraftApplied]);
+  }, [proposal, fields, areaByField, onDraftApplied]);
 
   const summary = useMemo(() => summarizeField(logs, draft.fieldId), [logs, draft.fieldId]);
   const plans = useMemo(() => upcomingPlans(logs), [logs]);
@@ -143,7 +143,7 @@ export default function IrrigationDialog({
     event.preventDefault();
     const field = fields.find((item) => item.id === draft.fieldId);
     if (!field) {
-      setError(t.irrigation.needsField);
+      setError(hasFields ? t.logNeedsPick : t.irrigation.needsField);
       return;
     }
     const areaSqm = draftNumber(draft.area);

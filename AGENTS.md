@@ -434,7 +434,10 @@ farm. A
 its latest and average yield in a clause, and the record counts, and none of the detail. Measurements are rendered with the band
 they fall in ("Organik Madde 1.4 % (Düşük)") using the same `rateMeasurement`
 the dialogs display, so the answer and the screen cannot disagree about what
-counts as low. The caps at the top of the file are a token budget, not a
+counts as low. What a topic leaves out is still counted for the model
+(`notShown`): without that it took what it was not shown for what is not there,
+and told a farmer that their sowing was not recorded. A topic that gains a
+section gains it in `SHOWN_KINDS` too. The caps at the top of the file are a token budget, not a
 formality: every line is billed on every turn of the conversation.
 
 `src/lib/server/ai-providers.ts` holds one adapter per vendor behind one
@@ -455,7 +458,14 @@ level), and the hosted ones raise the token cap with it, because thinking is
 counted against the same cap. A vendor that answers `400` to a request carrying
 an effort is asked once more without it, and the reply says so
 (`effortIgnored`), so a setting the model cannot use costs the setting rather
-than the answer. Do not widen that retry to other errors.
+than the answer. Do not widen that retry to other errors. A `503` is separate:
+the vendor is busy, and `requestJson` asks once more after a second, as the
+Anthropic SDK does. A `429` is not retried, because it can be the day's quota.
+
+Models write Markdown whatever they are told. `parseReply` in
+`src/lib/reply-text.ts` reads the bold and the lists into plain data for the
+dialog, and leaves what it does not know as it was written; do not render a
+reply as HTML.
 
 The assistant can propose a record, and only propose it. Told "we watered the
 north field yesterday", it answers with a draft, and the draft opens the
@@ -469,7 +479,9 @@ already carry; `parseRecordDrafts` in `src/lib/record-draft.ts` takes the
 blocks out of the reply and reads them, and a value the model did not give
 stays blank so the form's own default fills it — a guess would read as
 something the person said. A field is matched by id, or by a name exactly one
-field has, or not at all. The instructions go only into an editor's prompt and
+field has, or not at all — and then the form opens with no field and asks
+(`draftFieldId`), rather than on the selected or the first one: that put a dose
+meant for one of two fields called "Bağ" on a third. The instructions go only into an editor's prompt and
 drafts only back to an editor, while the blocks are stripped for everybody, so
 a viewer never sees one as text. The day in the prompt is the browser's
 (`today` in the request), for the reason `todayIso` exists. A chosen draft

@@ -8,6 +8,7 @@ import { sanitizeMessages } from "@/lib/ai";
 import { normalizeUsername, validatePassword, validateUsername } from "@/lib/auth";
 import {
   fertilizerLogsForField,
+  matchFertilizerType,
   missingSlices,
   sanitizeData,
   type FertilizerLog,
@@ -24,6 +25,7 @@ import {
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
 import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
 import { parseRecordDrafts } from "@/lib/record-draft";
+import { parseReply } from "@/lib/reply-text";
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
 import {
   fieldAfterSowing,
@@ -73,6 +75,12 @@ function apply(fn: string, input: unknown): unknown {
       const totalKg = totalKgFor(mode, amount, areaSqm);
       return { totalKg, yield: yieldPerDecare(totalKg, areaSqm) };
     }
+    case "matchFertilizerType": {
+      const { name, types } = input as { name: string; types: string[] };
+      return matchFertilizerType(name, types) ?? null;
+    }
+    case "parseReply":
+      return parseReply(input as string);
     case "varietyYields":
       return varietyYields(input as HarvestLog[]);
     case "sanitizeSowingLogs":

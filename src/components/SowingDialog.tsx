@@ -16,7 +16,7 @@ import {
 } from "@/lib/sowing";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
+import { AskAssistantButton, FieldSelect, RowDeleteButton, draftFieldId, type DraftProps } from "@/components/RecordControls";
 import SowingEntry, { type SowingDraft } from "@/components/SowingEntry";
 import {
   Dialog,
@@ -106,16 +106,22 @@ export default function SowingDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setChosenId(selectedFieldId ?? "");
+      setChosenId(selectedFieldId || fields[0]?.id || "");
       setQuery("");
       setEntry((prev) => ({ count: prev.count + 1, fieldId: "" }));
     }
   }
 
+  // A draft that named no field waits for one to be picked, and is then its.
+  const chooseField = (id: string) => {
+    setChosenId(id);
+    setEntry((prev) => (prev.initial && prev.fieldId === "" ? { ...prev, fieldId: id } : prev));
+  };
+
   // The assistant's draft; it arrives with the opening and is applied after it.
   useEffect(() => {
     if (proposal?.kind !== "sowing") return;
-    const target = proposal.fieldId || selectedFieldId || fields[0]?.id || "";
+    const target = draftFieldId(proposal, fields);
     const initial: Partial<SowingDraft> = { mode: proposal.mode };
     if (proposal.date) initial.date = proposal.date;
     if (proposal.crop) initial.crop = proposal.crop;
@@ -128,9 +134,9 @@ export default function SowingDialog({
     setChosenId(target);
     setEntry((prev) => ({ count: prev.count + 1, fieldId: target, initial }));
     onDraftApplied?.();
-  }, [proposal, selectedFieldId, fields, onDraftApplied]);
+  }, [proposal, fields, onDraftApplied]);
 
-  const field = fields.find((item) => item.id === chosenId) ?? fields[0];
+  const field = fields.find((item) => item.id === chosenId);
   const fieldId = field?.id ?? "";
   const history = useMemo(() => sowingsForField(logs, fieldId), [logs, fieldId]);
 
@@ -159,7 +165,7 @@ export default function SowingDialog({
 
           <div className="space-y-1">
             <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-            <FieldSelect fields={fields} value={fieldId} onChange={setChosenId} />
+            <FieldSelect fields={fields} value={fieldId} onChange={chooseField} />
           </div>
 
           {field ? (
@@ -170,7 +176,7 @@ export default function SowingDialog({
             />
           ) : (
             <p className="p-4 text-center text-[11px] text-rose-600 dark:text-rose-400 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
-              {t.sowing.needsField}
+              {fields.length > 0 ? t.logNeedsPick : t.sowing.needsField}
             </p>
           )}
 

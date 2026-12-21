@@ -154,6 +154,37 @@ test("a sowing question reads the rotation and what each variety has yielded", a
   expect(general).toContain("- sowing records: 3");
 });
 
+test("records a topic leaves out are counted, so they are not called missing", async () => {
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        { id: "f1", name: "Kuzey", coordinates: square },
+        { id: "f2", name: "Güney", coordinates: square },
+      ],
+      sowingLogs: [
+        { id: "w1", fieldId: "f1", fieldName: "Kuzey", date: "2026-10-14", crop: "Buğday", variety: "Bezostaja 1", seedClass: "", lotNo: "", areaSqm: 12000, seedKg: 240 },
+      ],
+      protectionLogs: [
+        { id: "p1", fieldId: "f1", fieldName: "Kuzey", status: "applied", date: "2026-04-20", method: "chemical", agent: "2,4-D", target: "yabancı ot", dose: "", notes: "" },
+      ],
+    },
+    0
+  );
+
+  const prompt = await buildSystemPrompt("fertilizer", "f1");
+  expect(prompt).toContain("RECORDED BUT NOT SHOWN HERE\n- sowing records: 1\n- crop protection records: 1\n");
+  // Counted, not quoted; only the last sowing is told to every topic.
+  expect(prompt).not.toContain("2,4-D");
+  expect(prompt).toContain("It was last sown on 2026-10-14: Buğday (Bezostaja 1).");
+
+  // What the topic shows is not listed as left out.
+  expect(await buildSystemPrompt("sowing", "f1")).toContain("NOT SHOWN HERE\n- crop protection records: 1\nThese");
+  // Another field's records are not this one's.
+  expect(await buildSystemPrompt("fertilizer", "f2")).not.toContain("NOT SHOWN HERE");
+  expect(await buildSystemPrompt("general", "")).not.toContain("NOT SHOWN HERE");
+});
+
 test("drafting is explained only to an account that may save, with the ids and the day", async () => {
   await saveData(
     {
@@ -166,12 +197,15 @@ test("drafting is explained only to an account that may save, with the ids and t
     0
   );
 
-  const viewer = await buildSystemPrompt("general", "");
+  const viewer = await buildSystemPrompt("general", "", { today: "2026-12-12" });
+  expect(viewer).toContain("READ-ONLY ACCOUNT");
+  expect(viewer).toContain("Today is 2026-12-12.");
   expect(viewer).not.toContain("DRAFTING RECORDS");
   expect(viewer).not.toContain("record-draft");
 
   const editor = await buildSystemPrompt("general", "", { drafts: true, today: "2026-12-12" });
   expect(editor).toContain("DRAFTING RECORDS");
+  expect(editor).not.toContain("READ-ONLY ACCOUNT");
   expect(editor).toContain("```record-draft");
   expect(editor).toContain("You cannot save anything.");
   expect(editor).toContain("Today is 2026-12-12.");

@@ -1,0 +1,85 @@
+{
+  "function": "matchFertilizerType",
+  "$comment": "The type a name in the assistant's draft means. A bracketed grade may be left out; anything else that is missing makes it another product, or an unknown one, and the form then asks.",
+  "cases": [
+    {
+      "name": "the name without its bracketed grade",
+      "input": {
+        "name": "üre",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat"
+        ]
+      },
+      "expected": "Üre (%46 N)"
+    },
+    {
+      "name": "whatever the case and spacing",
+      "input": {
+        "name": " dap (18-46-0)",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat"
+        ]
+      },
+      "expected": "DAP (18-46-0)"
+    },
+    {
+      "name": "NPK alone does not say which NPK",
+      "input": {
+        "name": "NPK",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "half a name is not the product",
+      "input": {
+        "name": "Amonyum",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "two grades of one product are left to the person",
+      "input": {
+        "name": "Üre",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat",
+          "Üre (%33 N)"
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "no name is no type",
+      "input": {
+        "name": "",
+        "types": [
+          "Üre (%46 N)",
+          "DAP (18-46-0)",
+          "NPK 15-15-15",
+          "Amonyum Sülfat"
+        ]
+      },
+      "expected": null
+    }
+  ]
+}

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, draftFieldId, type DraftProps } from "@/components/RecordControls";
 import {
   PROTECTION_METHODS,
   PROTECTION_STATUSES,
@@ -156,7 +156,7 @@ export default function ProtectionDialog({
   // sanitiser uses and for its reasons.
   useEffect(() => {
     if (proposal?.kind !== "protection") return;
-    const fresh = createDraft(proposal.fieldId || selectedFieldId || fields[0]?.id || "");
+    const fresh = createDraft(draftFieldId(proposal, fields));
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft({
       ...fresh,
@@ -170,7 +170,7 @@ export default function ProtectionDialog({
     });
     setError(null);
     onDraftApplied?.();
-  }, [proposal, selectedFieldId, fields, onDraftApplied]);
+  }, [proposal, fields, onDraftApplied]);
 
   const { planned, applied } = useMemo(
     () => splitByStatus(treatmentsForField(protectionLogs, draft.fieldId)),
@@ -189,7 +189,7 @@ export default function ProtectionDialog({
     event.preventDefault();
     const field = fields.find((candidate) => candidate.id === draft.fieldId);
     if (!field) {
-      setError(t.protection.needsField);
+      setError(hasFields ? t.logNeedsPick : t.protection.needsField);
       return;
     }
     // A record that does not say what was applied answers nothing later, and

@@ -270,6 +270,57 @@ function fieldRegister(document: StoredDocument): string[] {
     );
 }
 
+type RecordKind = "soil" | "sowing" | "irrigation" | "fertilizer" | "protection" | "harvest";
+
+const RECORD_KIND_NAMES: Record<RecordKind, string> = {
+  soil: "soil analyses",
+  sowing: "sowing records",
+  irrigation: "irrigation records",
+  fertilizer: "fertilization records",
+  protection: "crop protection records",
+  harvest: "harvest records",
+};
+
+/** What each topic's sections below show; `general` shows counts of them all. */
+const SHOWN_KINDS: Record<Exclude<AssistantTopic, "general">, readonly RecordKind[]> = {
+  fertilizer: ["soil", "irrigation", "fertilizer", "harvest"],
+  soil: ["soil"],
+  protection: ["protection"],
+  harvest: ["soil", "irrigation", "fertilizer", "harvest"],
+  sowing: ["sowing", "harvest"],
+};
+
+/**
+ * What the scope has on record that this topic leaves out, by count.
+ *
+ * Without it the model takes what it was not shown for what is not there: asked
+ * about a dose, it told a farmer their sowing was not recorded, and asked about
+ * a fall in yield, that no treatment was. Both were in the app.
+ */
+function notShown(document: StoredDocument, field: StoredField | undefined, topic: AssistantTopic): string {
+  if (topic === "general") return "";
+  const own = <T extends { fieldId: string }>(logs: T[]) =>
+    field ? logs.filter((log) => log.fieldId === field.id).length : logs.length;
+  const counts: Record<RecordKind, number> = {
+    soil: own(document.soilAnalyses),
+    sowing: own(document.sowingLogs),
+    irrigation: own(document.irrigationLogs),
+    fertilizer: field
+      ? fertilizerLogsForField(document.fertilizerLogs, field).length
+      : document.fertilizerLogs.length,
+    protection: own(document.protectionLogs),
+    harvest: own(document.harvestLogs),
+  };
+  const lines = (Object.keys(counts) as RecordKind[])
+    .filter((kind) => counts[kind] > 0 && !SHOWN_KINDS[topic].includes(kind))
+    .map((kind) => `- ${RECORD_KIND_NAMES[kind]}: ${counts[kind]}`);
+  if (topic === "harvest" && counts.soil > MAX_ANALYSES_FOR_HARVEST) {
+    lines.push(`- older soil analyses: ${counts.soil - MAX_ANALYSES_FOR_HARVEST}`);
+  }
+  if (lines.length === 0) return "";
+  return `RECORDED BUT NOT SHOWN HERE\n${lines.join("\n")}\nThese exist in the application and you have not been given what they say. Never call them missing or not recorded; if one would matter to the answer, say that it has to be looked at in its own module.`;
+}
+
 /**
  * The instructions that do not change with the topic.
  *
@@ -284,7 +335,8 @@ const HOUSE_RULES = [
   "Everything under RECORDS below comes from this farm's own saved data. Answer from it.",
   "Reply in the same language the question is written in.",
   "Never invent a measurement, a date or an application. If the records do not contain something, say that it is not recorded and, where it would settle the question, say which measurement would.",
-  "Be concise: a few sentences, or a short list. This is a chat panel, not a report.",
+  "Be concise: a few sentences, or a short list, and under about 120 words unless the person asks for detail. This is a narrow chat panel, not a report: give the answer first and leave out what was not asked. No headings and no tables.",
+  "In the text, write dates the way the language of the question does: 21.12.2026 in Turkish.",
   "Advice about dosage or timing is guidance for the farmer to weigh, not a prescription. Do not present it as certain.",
 ].join("\n");
 
@@ -297,7 +349,7 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
   protection:
     "The question is about crop protection. The treatments are in two lists: what has been carried out, and what is only planned and has not happened yet. Never treat a planned treatment as done — if the answer depends on one going ahead, say so. Each entry says which approach was used — biological, meaning a beneficial organism was released, or chemical, meaning a product was sprayed — along with what was applied, what it was aimed at and at what dose. Both the product and the beneficial were typed by the grower, so treat the spelling as theirs and do not correct a name into a different one. Where a run of sprays repeats the same product against the same pest, resistance is worth raising; where a biological treatment is in play, say plainly if a chemical suggestion would undo it.",
   harvest:
-    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and weather and pests are not in these records, so say when the answer could lie there. A harvest names its variety where one was recorded; compare yields of the same crop only, and do not read a difference between fields or years as the variety's doing.",
+    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and the weather is not recorded and pests and diseases are not in what you are shown, so say when the answer could lie there. A harvest names its variety where one was recorded; compare yields of the same crop only, and do not read a difference between fields or years as the variety's doing.",
   sowing:
     "The question is about sowing, seed or variety. The sowings of this scope are its rotation, newest first, each with the variety, the seed class and the lot on the label where they were recorded. The average yields per variety are for the whole farm and rest on the number of harvests and fields given: with one or two, say that this is too little to choose a variety on. The seed rate is worked out as the application does it: kg/da = seeds per m² × thousand-grain weight in g ÷ 1000 ÷ (purity × germination, as fractions); ask for a figure that is missing rather than assuming it. What a variety is suited to, how resistant it is and what a regulation requires are not in these records, so say so and point to the breeder, the seed supplier or the provincial directorate.",
 };
@@ -310,10 +362,10 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
  * The keys are the drafts' own (`record-draft.ts`), and the rule against
  * guessing is the house rule again, aimed at the blanks — a blank leaves the
  * form's default, a guess reads as something the person said. The field ids
- * are listed because a name can be shared and an id cannot; today's date is
- * given because "yesterday" has to become a day.
+ * are listed because a name can be shared and an id cannot. "Yesterday" becomes a
+ * day from the date in the scope.
  */
-function draftRules(document: StoredDocument, today: string): string {
+function draftRules(document: StoredDocument): string {
   const fields = document.fields
     .slice(0, MAX_FIELDS_LISTED)
     .map((field) => `- ${field.id}: ${field.name}`);
@@ -329,10 +381,13 @@ function draftRules(document: StoredDocument, today: string): string {
     `- sowing: fieldId, date, crop, variety, seedClass (one of ${SEED_CLASSES.join(", ")}), lotNo (as on the label), areaSqm, and either seedKg (the whole weight) or seedKgPerDa`,
     "Leave out every key the person did not give: the form fills in the rest, such as the whole field's area and today's date. Never guess a quantity, a product or a field. If it is unclear which field is meant, leave fieldId out and say so.",
     `Above the blocks, say in one sentence what you prepared and that it has to be checked and saved in the form. Never say that a record was saved. At most ${MAX_DRAFTS} blocks.`,
-    `Today is ${today}.`,
     fields.length > 0 ? `FIELD IDS\n${fields.join("\n")}` : "No fields have been drawn yet, so no draft can name one.",
   ].join("\n");
 }
+
+/** For an account that may only read: what to say when it asks for a record. */
+const READ_ONLY_RULES =
+  "READ-ONLY ACCOUNT\nThe person asking can read the records but cannot add or change any, and neither can you. If they ask for something to be recorded, say that their account does not allow it and that somebody with editing rights has to enter it. Do not tell them to enter it themselves.";
 
 export interface PromptOptions {
   /** Whether the account may save records, and so may be offered drafts. */
@@ -358,12 +413,16 @@ export async function buildSystemPrompt(
 
   const blocks: string[] = [HOUSE_RULES, TOPIC_RULES[topic]];
 
+  // What is standing in the field, or stood there last, matters to every topic.
+  const sown = field ? sowingsForField(document.sowingLogs, field.id)[0] : undefined;
   const scope = field
     ? `The question is about the field "${field.name}" (${decares(field)}${
         field.cropType ? `, crop: ${field.cropType}` : ""
-      }).`
+      }).${sown ? ` It was last sown on ${sown.date || "an undated day"}: ${cropWithVariety(sown) || "crop not recorded"}.` : ""}`
     : "No single field is selected, so the question covers the whole farm.";
-  blocks.push(`SCOPE\n${scope}`);
+  // Every account is told the day, not only one that is offered drafts: how long
+  // ago something was done is a question a viewer asks too.
+  blocks.push(`SCOPE\n${scope}\nToday is ${options.today ?? todayIso()}.`);
 
   const records: string[] = [];
 
@@ -504,7 +563,10 @@ export async function buildSystemPrompt(
     );
   }
 
+  const left = notShown(document, field, topic);
+  if (left) records.push(left);
+
   blocks.push(`RECORDS\n\n${records.join("\n\n")}`);
-  if (options.drafts) blocks.push(draftRules(document, options.today ?? todayIso()));
+  blocks.push(options.drafts ? draftRules(document) : READ_ONLY_RULES);
   return blocks.join("\n\n");
 }

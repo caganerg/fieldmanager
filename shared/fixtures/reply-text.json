@@ -1,0 +1,185 @@
+{
+  "function": "parseReply",
+  "$comment": "What the assistant dialog makes of the Markdown in an answer. What is not recognised is shown as it was written: an answer about a dose must not lose a character to its formatting.",
+  "cases": [
+    {
+      "name": "plain text is itself",
+      "input": "Son sulama 3 gün önce.",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "Son sulama 3 gün önce.",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bold inside a sentence",
+      "input": "Verim **330 kg/da** oldu.",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "Verim ",
+              "strong": false
+            },
+            {
+              "text": "330 kg/da",
+              "strong": true
+            },
+            {
+              "text": " oldu.",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bullets with either mark, nested and numbered",
+      "input": "- bir\n  * iki\n1. **üç**: x",
+      "expected": [
+        {
+          "marker": "•",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "bir",
+              "strong": false
+            }
+          ]
+        },
+        {
+          "marker": "•",
+          "depth": 1,
+          "spans": [
+            {
+              "text": "iki",
+              "strong": false
+            }
+          ]
+        },
+        {
+          "marker": "1.",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "üç",
+              "strong": true
+            },
+            {
+              "text": ": x",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a blank line stays, and a heading is bold",
+      "input": "### Özet\n\nmetin",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "Özet",
+              "strong": true
+            }
+          ]
+        },
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": []
+        },
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "metin",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "single emphasis loses its marks and nothing else",
+      "input": "pH 7,9 – *Hafif alkali*, *Düşük*.",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "pH 7,9 – Hafif alkali, Düşük.",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a multiplication, a decimal at the start and an unclosed mark are left alone",
+      "input": "500 * 42 * 2\n2.5 kg/da\n**yarım",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "500 * 42 * 2",
+              "strong": false
+            }
+          ]
+        },
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "2.5 kg/da",
+              "strong": false
+            }
+          ]
+        },
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "**yarım",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a product name with underscores or a tag is text",
+      "input": "a_b_c <b>x</b>",
+      "expected": [
+        {
+          "marker": "",
+          "depth": 0,
+          "spans": [
+            {
+              "text": "a_b_c <b>x</b>",
+              "strong": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

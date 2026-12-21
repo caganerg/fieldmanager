@@ -192,6 +192,26 @@ test("a refusal without an effort is not retried", async () => {
   expect(calls).toHaveLength(1);
 });
 
+test("a vendor too busy to answer is asked once more, and only once", async () => {
+  reply = () =>
+    calls.length === 1
+      ? new Response("overloaded", { status: 503 })
+      : Response.json({ message: { role: "assistant", content: "Sulayın." } });
+  expect(await ask()).toBe("Sulayın.");
+  expect(calls).toHaveLength(2);
+
+  calls = [];
+  reply = () => new Response("overloaded", { status: 503 });
+  await expect(ask()).rejects.toMatchObject({ status: 503, rejected: false });
+  expect(calls).toHaveLength(2);
+});
+
+test("a quota that has run out is not asked again", async () => {
+  reply = () => new Response("quota", { status: 429 });
+  await expect(ask()).rejects.toMatchObject({ status: 429 });
+  expect(calls).toHaveLength(1);
+});
+
 test("a cancelled question stops the call, and is not asked again without the effort", async () => {
   // Answers only after a long while, like a model thinking on a CPU.
   reply = () => new Response(new ReadableStream({ start() {} }), { status: 200 });

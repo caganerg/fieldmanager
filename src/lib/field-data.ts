@@ -102,6 +102,22 @@ export function fertilizerTypeKey(name: string): string {
   return nameKey(name);
 }
 
+/**
+ * The type on the list that a spoken name means, or undefined when none does.
+ *
+ * "Üre" is "Üre (%46 N)": what is in brackets only states the grade. "NPK" is
+ * not "NPK 15-15-15", and "Amonyum" is not "Amonyum Sülfat", because there the
+ * rest of the name is which product it is. Two that fit are neither.
+ */
+export function matchFertilizerType(name: string, types: readonly string[]): string | undefined {
+  const wanted = fertilizerTypeKey(name);
+  if (wanted === "") return undefined;
+  const exact = types.find((type) => fertilizerTypeKey(type) === wanted);
+  if (exact) return exact;
+  const graded = types.filter((type) => fertilizerTypeKey(type).startsWith(`${wanted} (`));
+  return graded.length === 1 ? graded[0] : undefined;
+}
+
 /** The parts of the document the app actually edits. */
 export interface FieldData {
   fields: StoredField[];

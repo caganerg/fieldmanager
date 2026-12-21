@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
+import { SELECT_CLASS, AskAssistantButton, FieldSelect, RowDeleteButton, draftFieldId, type DraftProps } from "@/components/RecordControls";
 import SoilReadingTile from "@/components/SoilReadingTile";
 import {
   SOIL_INORGANIC_KEYS,
@@ -26,7 +26,7 @@ import {
 } from "@/lib/soil";
 import { formatDay } from "@/lib/utils";
 import { todayIso } from "@/lib/records";
-import { FERTILIZER_PRESETS, fertilizerTypeKey } from "@/lib/field-data";
+import { FERTILIZER_PRESETS, fertilizerTypeKey, matchFertilizerType } from "@/lib/field-data";
 import FertilizerTypesSection from "@/components/FertilizerTypesSection";
 
 // The option that turns the type list into a text box. Not a product name a
@@ -102,37 +102,39 @@ export default function FertilizerDialog({
   // Point the form at whatever field is selected now, and at today. It used to
   // keep the id captured when the tool bar first mounted, so opening the dialog
   // after picking a different field still showed the old one — and the day it
-  // was first opened, since the dialog stays mounted once opened.
-  useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft((prev) => ({
-      ...prev,
-      fieldId: selectedFieldId || fields[0]?.id || "",
-      date: todayIso(),
-    }));
-  }, [open, selectedFieldId, fields]);
+  // was first opened, since the dialog stays mounted once opened. Once per
+  // opening: following `fields` moved the form to another field, with its dose
+  // still in it, whenever somebody else's save arrived.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft((prev) => ({
+        ...prev,
+        fieldId: selectedFieldId || fields[0]?.id || "",
+        date: todayIso(),
+      }));
+    }
+  }
 
-  // A draft from the assistant, over the effect above. A product the farm
+  // A draft from the assistant, over the opening above. A product the farm
   // already has is picked from the list whatever its spelling; one it does not
   // have lands in the "new type" box, where saving would add it, so a new
   // product is something the person sees being added rather than a side effect.
   useEffect(() => {
     if (proposal?.kind !== "fertilizer") return;
-    const known = proposal.type
-      ? typeOptions.all.find((type) => fertilizerTypeKey(type) === fertilizerTypeKey(proposal.type))
-      : undefined;
+    const known = matchFertilizerType(proposal.type, typeOptions.all);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft((prev) => ({
       ...prev,
-      fieldId: proposal.fieldId || selectedFieldId || fields[0]?.id || "",
+      fieldId: draftFieldId(proposal, fields),
       date: proposal.date || todayIso(),
       type: proposal.type ? known ?? NEW_TYPE : prev.type,
       customType: proposal.type && !known ? proposal.type : "",
       amount: proposal.amountKgPerDa > 0 ? String(proposal.amountKgPerDa) : prev.amount,
     }));
     onDraftApplied?.();
-  }, [proposal, typeOptions, selectedFieldId, fields, onDraftApplied]);
+  }, [proposal, typeOptions, fields, onDraftApplied]);
 
   // The report that describes the soil the fertiliser is going onto. Only the
   // newest one counts — an older sample was superseded by it.
@@ -146,7 +148,7 @@ export default function FertilizerDialog({
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    const field = fields.find((f) => f.id === draft.fieldId) || fields[0];
+    const field = fields.find((f) => f.id === draft.fieldId);
     if (!field || chosenType === "") return;
     setFertilizerLogs((prev) => [
       {
@@ -329,7 +331,7 @@ export default function FertilizerDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!hasFields || !canEdit || chosenType === ""}
+              disabled={!canEdit || draft.fieldId === "" || chosenType === ""}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs h-8"
             >
               {t.fertilizer.save}

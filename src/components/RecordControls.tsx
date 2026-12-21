@@ -24,10 +24,23 @@ export interface DraftProps {
   onDraftApplied?: () => void;
 }
 
+/**
+ * The field a draft opens its form on. A draft without one is a question the
+ * assistant could not settle, such as which of two fields of one name was meant,
+ * so the form asks it. Falling back to the selected or the first field, as an
+ * ordinary opening does, would put the record on a field nobody named.
+ */
+export function draftFieldId(draft: RecordDraft, fields: FieldPolygon[]): string {
+  return draft.fieldId || (fields.length === 1 ? fields[0].id : "");
+}
+
 export const SELECT_CLASS =
   "w-full text-xs rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1.5 text-zinc-800 dark:text-zinc-200 outline-none disabled:opacity-60";
 
-/** Which field a record is for. With no fields drawn it says so and is off. */
+/**
+ * Which field a record is for. With no fields drawn it says so and is off; with
+ * none chosen it asks.
+ */
 export function FieldSelect({
   fields,
   value,
@@ -46,11 +59,18 @@ export function FieldSelect({
       onChange={(event) => onChange(event.target.value)}
     >
       {hasFields ? (
-        fields.map((field) => (
-          <option key={field.id} value={field.id}>
-            {field.name}
-          </option>
-        ))
+        <>
+          {value === "" && (
+            <option value="" disabled>
+              {t.logPickField}
+            </option>
+          )}
+          {fields.map((field) => (
+            <option key={field.id} value={field.id}>
+              {field.name}
+            </option>
+          ))}
+        </>
       ) : (
         <option value="">{t.logNoFields}</option>
       )}

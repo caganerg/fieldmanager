@@ -18,7 +18,7 @@ import {
 } from "@/lib/harvest";
 import { type FieldPolygon } from "@/components/Map";
 import { useFieldData } from "@/components/FieldDataProvider";
-import { AskAssistantButton, FieldSelect, RowDeleteButton, type DraftProps } from "@/components/RecordControls";
+import { AskAssistantButton, FieldSelect, RowDeleteButton, draftFieldId, type DraftProps } from "@/components/RecordControls";
 import HarvestEntry from "@/components/HarvestEntry";
 import {
   Dialog,
@@ -66,16 +66,22 @@ export default function HarvestDialog({
   } | null>(null);
 
   // Each opening aims at whatever field is selected now.
-  useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFieldId(selectedFieldId || fields[0]?.id || "");
-  }, [open, selectedFieldId, fields]);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFieldId(selectedFieldId || fields[0]?.id || "");
+  }
 
-  // Declared after the effect above, so on an opening this one wins.
+  // A draft that named no field waits for one to be picked, and is then its.
+  const chooseField = (id: string) => {
+    setFieldId(id);
+    setHarvestDraft((prev) => (prev?.fieldId === "" ? { ...prev, fieldId: id } : prev));
+  };
+
+  // It arrives with the opening and is applied after it, so it wins.
   useEffect(() => {
     if (proposal?.kind !== "harvest") return;
-    const target = proposal.fieldId || selectedFieldId || fields[0]?.id || "";
+    const target = draftFieldId(proposal, fields);
     const initial: Partial<HarvestDraft> = { mode: proposal.mode };
     if (proposal.date) initial.date = proposal.date;
     if (proposal.crop) initial.crop = proposal.crop;
@@ -85,7 +91,7 @@ export default function HarvestDialog({
     setFieldId(target);
     setHarvestDraft((prev) => ({ count: (prev?.count ?? 0) + 1, fieldId: target, initial }));
     onDraftApplied?.();
-  }, [proposal, selectedFieldId, fields, onDraftApplied]);
+  }, [proposal, fields, onDraftApplied]);
 
   const field = fields.find((item) => item.id === fieldId);
   const summary = useMemo(() => summarizeHarvests(logs, fieldId), [logs, fieldId]);
@@ -123,7 +129,7 @@ export default function HarvestDialog({
 
           <div className="space-y-1">
             <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-            <FieldSelect fields={fields} value={fieldId} onChange={setFieldId} />
+            <FieldSelect fields={fields} value={fieldId} onChange={chooseField} />
           </div>
 
           {summary.last && (
@@ -167,7 +173,7 @@ export default function HarvestDialog({
             />
           ) : (
             <p className="p-4 text-center text-[11px] text-rose-600 dark:text-rose-400 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
-              {t.harvest.needsField}
+              {fields.length > 0 ? t.logNeedsPick : t.harvest.needsField}
             </p>
           )}
 
@@ -181,7 +187,7 @@ export default function HarvestDialog({
                   <button
                     key={log.fieldId}
                     type="button"
-                    onClick={() => setFieldId(log.fieldId)}
+                    onClick={() => chooseField(log.fieldId)}
                     className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-lg border text-xs text-left cursor-pointer ${
                       log.fieldId === fieldId
                         ? "border-brand-300 dark:border-brand-700 bg-brand-50/60 dark:bg-brand-950/30"

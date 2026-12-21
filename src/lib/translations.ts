@@ -196,6 +196,8 @@ export const t = {
   // Shared by every module dialog that picks a field to record against.
   logField: "Tarla",
   logNoFields: "Henüz tarla yok",
+  logPickField: "Tarla seçin",
+  logNeedsPick: "Bu kaydın hangi tarlaya ait olduğunu seçin.",
 
   // The assistant, reachable from the tool bar and from the modules
   assistant: {

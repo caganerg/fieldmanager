@@ -27,6 +27,7 @@ import { formatDecares, formatWater, methodLabel as irrigationMethodLabel } from
 import { cropWithVariety, formatWeight, formatYield } from "@/lib/harvest";
 import { methodLabel as protectionMethodLabel, statusLabel } from "@/lib/protection";
 import type { RecordDraft } from "@/lib/record-draft";
+import { parseReply } from "@/lib/reply-text";
 import { formatSeedKg, formatSeedRate, seedClassLabel } from "@/lib/sowing";
 import { t } from "@/lib/translations";
 import { formatDay } from "@/lib/utils";
@@ -83,6 +84,32 @@ function describeDraft(draft: RecordDraft): string {
       break;
   }
   return parts.join(" · ");
+}
+
+/** An answer, with the bold and the lists the model wrote drawn as such. */
+function Reply({ text }: { text: string }) {
+  return parseReply(text).map((line, index) => {
+    const spans = line.spans.map((span, spanIndex) =>
+      span.strong ? (
+        <strong key={spanIndex} className="font-semibold">
+          {span.text}
+        </strong>
+      ) : (
+        span.text
+      )
+    );
+    return line.marker ? (
+      <div key={index} className="flex gap-1.5" style={{ paddingLeft: `${line.depth * 0.75}rem` }}>
+        <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{line.marker}</span>
+        <span className="min-w-0">{spans}</span>
+      </div>
+    ) : (
+      // A blank line keeps some of its height, which is what parts the paragraphs.
+      <div key={index} className="min-h-2">
+        {spans}
+      </div>
+    );
+  });
 }
 
 function DraftCard({ draft, onOpen }: { draft: RecordDraft; onOpen: () => void }) {
@@ -244,7 +271,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                       : "bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700"
                   }`}
                 >
-                  {message.content}
+                  {message.role === "assistant" ? <Reply text={message.content} /> : message.content}
                   {canEdit && message.drafts && message.drafts.length > 0 && (
                     <div className="mt-2 space-y-1.5 whitespace-normal">
                       {message.drafts.map((draft, draftIndex) => (

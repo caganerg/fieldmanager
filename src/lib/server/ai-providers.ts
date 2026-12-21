@@ -202,8 +202,13 @@ const THINKING_ANSWER_TOKENS = 16_000;
 
 // Long enough for a thinking model on a real question, short enough that a
 // wedged vendor does not hold a route handler open indefinitely. Doubled when
-// an effort was asked for, which is a request to take longer.
-const TIMEOUT_MS = 60_000;
+// an effort was asked for, which is a request to take longer. Not a minute: a
+// model that thinks unasked took 55 seconds over a dosage question.
+const TIMEOUT_MS = 90_000;
+
+// A 503 is a vendor with too much on at the moment, and it is usually over by
+// the next request. Asked once more after this; the Anthropic SDK does the same.
+const OVERLOADED_RETRY_MS = 1_000;
 
 function timeoutFor(effort: AiEffort): number {
   return effort === "default" ? TIMEOUT_MS : TIMEOUT_MS * 2;
@@ -230,9 +235,11 @@ const OLLAMA_CONTEXT_TOKENS = 8192;
 // What the SDK path and the HTTP path both say, so a vendor's refusal reads the
 // same whichever adapter met it.
 const KEY_REFUSED = "Sağlayıcı tanımlı API anahtarını reddetti.";
-const RATE_LIMITED = "Sağlayıcı bu anahtarı sınırlıyor.";
+const RATE_LIMITED = "Sağlayıcının istek sınırına ulaşıldı. Bir dakika sonra yeniden deneyin; sürerse günlük kota dolmuş olabilir.";
 const UNKNOWN_MODEL = "Sağlayıcı seçilen modeli tanımıyor.";
 const UNREACHABLE = "Sağlayıcıya ulaşılamadı.";
+const TIMED_OUT = "Model zamanında yanıt vermedi. Yeniden deneyin veya soruyu daraltın.";
+const OVERLOADED = "Sağlayıcı şu an yoğun. Biraz sonra yeniden deneyin.";
 
 function emptyAnswer(): never {
   throw new AiProviderError("Sağlayıcı boş yanıt döndürdü.", 502);
@@ -314,18 +321,26 @@ async function requestJson(
   cancel?: AbortSignal
 ) {
   const timeout = AbortSignal.timeout(timeoutMs);
-  let response: Response;
-  try {
-    response = await fetch(url, {
+  const send = () =>
+    fetch(url, {
       method: body === undefined ? "GET" : "POST",
       headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
       // Closing the connection is how Ollama learns to stop generating.
       signal: cancel ? AbortSignal.any([timeout, cancel]) : timeout,
     });
+  let response: Response;
+  try {
+    response = await send();
+    if (response.status === 503) {
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, OVERLOADED_RETRY_MS));
+      // Rejects at once if the question was stopped during the wait.
+      response = await send();
+    }
   } catch {
     if (cancel?.aborted) cancelled();
-    throw new AiProviderError(UNREACHABLE, 502);
+    throw new AiProviderError(timeout.aborted ? TIMED_OUT : UNREACHABLE, 502);
   }
 
   if (!response.ok) {
@@ -340,6 +355,9 @@ async function requestJson(
     if (response.status === 404) {
       throw new AiProviderError(UNKNOWN_MODEL, 502);
     }
+    if (response.status === 503) {
+      throw new AiProviderError(OVERLOADED, 503);
+    }
     throw new AiProviderError(
       `Sağlayıcı hata döndürdü (${response.status}).`,
       502,
@@ -349,6 +367,7 @@ async function requestJson(
 
   return response.json().catch(() => {
     if (cancel?.aborted) cancelled();
+    if (timeout.aborted) throw new AiProviderError(TIMED_OUT, 502);
     throw new AiProviderError("Sağlayıcı geçersiz yanıt döndürdü.", 502);
   });
 }
