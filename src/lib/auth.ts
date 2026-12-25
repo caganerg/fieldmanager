@@ -27,7 +27,13 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 200;
 export const MAX_USERNAME_LENGTH = 32;
 
-/** Every field a person is assigned to, rather than a list of ids. */
+/**
+ * Every field a person is assigned to, rather than a list of ids.
+ *
+ * An assignment says who is responsible for what, and nothing more: every
+ * account may see every field, and every one that edits may edit them all. The
+ * screens say so, because a list of fields beside a role reads like a limit.
+ */
 export const ALL_FIELDS = "all";
 
 /**
@@ -149,7 +155,7 @@ export const ROLE_ACCESS: Record<AccountRole, string> = {
 export const ROLE_DESCRIPTIONS: Record<AccountRole, string> = {
   admin: "Tarla sınırlarını çizer ve yönetir, grup ekler ve kaldırır, kişileri davet eder, çalışma alanını yapılandırır.",
   agronomist: "Sulama, gübreleme ve toprak kayıtlarını oluşturur ve yönetir; hava durumu ile bitki sağlığını izler.",
-  operator: "Atanan tarlalarda günlük işleri yürütür ve yapılanları kaydeder.",
+  operator: "Tarlalardaki günlük işleri yürütür ve yapılanları kaydeder. Tarla ataması sorumluluğu gösterir, erişimi kısıtlamaz.",
   viewer: "Hiçbir şeyi değiştirmeden tarla sınırlarını ve durum bilgilerini izler.",
 };
 

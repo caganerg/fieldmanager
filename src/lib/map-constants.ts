@@ -1,5 +1,7 @@
 import type { LatLngTuple } from "leaflet";
 
+import { daysBetween } from "@/lib/irrigation";
+
 // Default map center: Ankara, Turkey.
 //
 // This lives outside Map.tsx on purpose. Map.tsx pulls in Leaflet, which needs
@@ -15,19 +17,18 @@ export const FIELD_COLOR_DEFAULT = "#2f6b4f";
 const FIELD_COLOR_HARVEST_SOON = "#b08d2e"; // Ochre
 const FIELD_COLOR_HARVEST_DUE = "#b4532a"; // Brick
 const HARVEST_SOON_DAYS = 15;
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 // A parcel on the map is coloured by how close its harvest is, which is the one
 // thing worth seeing from across the map, and by nothing else: the colour chosen
-// in the form belongs to the side panel. `todayMs` is midnight of the current
-// day, passed in so it is computed once per render instead of once per field.
-export function harvestColor(harvestDate: Date | undefined, todayMs: number): string {
-  if (!harvestDate) return FIELD_COLOR_DEFAULT;
+// in the form belongs to the side panel. `today` is the local day, passed in so
+// it is computed once per render instead of once per field. The harvest date is
+// a day kept as UTC midnight, so it is read as the UTC day: west of Greenwich
+// the local day of that moment is the one before.
+export function harvestColor(harvestDate: Date | undefined, today: string): string {
+  if (!harvestDate || Number.isNaN(harvestDate.getTime())) return FIELD_COLOR_DEFAULT;
 
-  const harvest = new Date(harvestDate);
-  harvest.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.ceil((harvest.getTime() - todayMs) / MS_PER_DAY);
+  const diffDays = daysBetween(today, harvestDate.toISOString().slice(0, 10));
+  if (diffDays === null) return FIELD_COLOR_DEFAULT;
 
   if (diffDays <= 0) return FIELD_COLOR_HARVEST_DUE;
   if (diffDays <= HARVEST_SOON_DAYS) return FIELD_COLOR_HARVEST_SOON;

@@ -7,7 +7,7 @@ import {
   listModels,
   readBackends,
 } from "@/lib/server/ai-providers";
-import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
+import { createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAdmin } from "@/lib/server/session";
 
 /**
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   const auth = await requireAdmin(request, "Asistanın modelini yalnızca yönetici seçebilir.");
   if ("response" in auth) return auth.response;
 
-  if (limiter.isLimited(clientKey(request))) {
+  if (limiter.isLimited(auth.account.id)) {
     return tooManyRequests("Çok fazla istek. Lütfen biraz bekleyin.", 60);
   }
 

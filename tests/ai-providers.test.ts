@@ -266,3 +266,94 @@ test("a server that is not running is a 502, not a crash", async () => {
   stopped.stop(true);
   await expect(ask(address)).rejects.toMatchObject({ status: 502 });
 });
+
+/** The two vendors that go over plain HTTP, whose addresses are not configurable. */
+async function askHosted(
+  provider: "openai" | "gemini",
+  answer: (body: Record<string, unknown>) => Response,
+  effort: AiEffort = "default"
+) {
+  const sent: Record<string, unknown>[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    sent.push(body);
+    return answer(body);
+  }) as unknown as typeof fetch;
+  try {
+    const result = await askProvider(provider, {
+      apiKey: "a-key",
+      model: "some-model",
+      baseUrl: "",
+      system: "Farm context",
+      messages: sanitizeMessages([{ role: "user", content: "Ne zaman sulayayım?" }]),
+      effort,
+    }).catch((error: AiProviderError) => error);
+    return { result, sent };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+const openAiSays = (content: string | null, finish_reason = "stop") =>
+  Response.json({ choices: [{ message: { content }, finish_reason }] });
+const geminiSays = (parts: unknown[], finishReason = "STOP") =>
+  Response.json({ candidates: [{ content: { parts }, finishReason }] });
+
+test("every question to a hosted vendor carries a cap, with room for unasked thinking", async () => {
+  const openAi = await askHosted("openai", () => openAiSays("Sulayın."));
+  expect(openAi.result).toEqual({ text: "Sulayın.", effortIgnored: false });
+  expect(openAi.sent[0].max_completion_tokens).toBe(16_000);
+
+  const gemini = await askHosted("gemini", () => geminiSays([{ text: "Sulayın." }]), "low");
+  expect(gemini.sent[0].generationConfig).toEqual({
+    maxOutputTokens: 16_000,
+    thinkingConfig: { thinkingLevel: "low" },
+  });
+});
+
+test("a model that refuses the cap is asked again without it, and keeps its effort", async () => {
+  const openAi = await askHosted(
+    "openai",
+    (body) =>
+      "max_completion_tokens" in body
+        ? Response.json({ error: { message: "max_completion_tokens is too large" } }, { status: 400 })
+        : openAiSays("Sulayın."),
+    "low"
+  );
+  expect(openAi.result).toEqual({ text: "Sulayın.", effortIgnored: false });
+  expect(openAi.sent.map((body) => body.reasoning_effort)).toEqual(["low", "low"]);
+
+  const gemini = await askHosted("gemini", (body) =>
+    "generationConfig" in body
+      ? Response.json({ error: { message: "generation_config.max_output_tokens" } }, { status: 400 })
+      : geminiSays([{ text: "Sulayın." }])
+  );
+  expect(gemini.result).toEqual({ text: "Sulayın.", effortIgnored: false });
+  expect(gemini.sent).toHaveLength(2);
+  expect(gemini.sent[1]).not.toHaveProperty("generationConfig");
+});
+
+test("another refusal is not asked again without the cap", async () => {
+  const { result, sent } = await askHosted("openai", () =>
+    Response.json({ error: { message: "bad request: Farm context" } }, { status: 400 })
+  );
+  expect(result).toBeInstanceOf(AiProviderError);
+  expect((result as AiProviderError).message).not.toContain("Farm context");
+  expect(sent).toHaveLength(1);
+});
+
+test("thoughts are not the answer, and running out while thinking says so", async () => {
+  const both = await askHosted("gemini", () =>
+    geminiSays([{ text: "Önce toprağa bakalım", thought: true }, { text: "Sulayın." }])
+  );
+  expect(both.result).toMatchObject({ text: "Sulayın." });
+
+  const cut = [
+    await askHosted("gemini", () => geminiSays([{ text: "Önce…", thought: true }], "MAX_TOKENS")),
+    await askHosted("openai", () => openAiSays(null, "length")),
+  ];
+  for (const { result } of cut) {
+    expect((result as AiProviderError).message).toContain("yanıt sınırına ulaştı");
+  }
+});

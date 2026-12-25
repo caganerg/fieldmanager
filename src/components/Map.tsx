@@ -24,6 +24,7 @@ L.Marker.prototype.options.icon = defaultIcon;
 
 import { getPolygonArea } from "@/lib/geo";
 import { formatDecares } from "@/lib/irrigation";
+import { todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 import { DEFAULT_CENTER, FIELD_COLOR_DEFAULT, harvestColor } from "@/lib/map-constants";
 
@@ -44,13 +45,6 @@ L.drawLocal.draw.handlers.polygon.tooltip = {
   cont: t.drawTooltips.next,
   end: t.drawTooltips.finish,
 };
-
-// Midnight of the current day, in epoch milliseconds
-function startOfTodayMs(): number {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return now.getTime();
-}
 
 interface MapProps {
   fields: FieldPolygon[];
@@ -79,7 +73,7 @@ export default function Map({
 }: MapProps) {
   const [position] = useState<LatLng | null>(initialLocation);
   const [zoom, setZoom] = useState(13);
-  const todayMs = startOfTodayMs();
+  const today = todayIso();
 
   const center = DEFAULT_CENTER;
 
@@ -121,7 +115,7 @@ export default function Map({
 
       {/* Existing Fields */}
       {fields.map((field) => {
-        const color = harvestColor(field.harvestDate, todayMs);
+        const color = harvestColor(field.harvestDate, today);
         const isSelected = selectedFieldId === field.id;
         return (
           <Polygon

@@ -1,4 +1,4 @@
-import { compareDays, readText, sanitizeRecords, todayIso } from "@/lib/records";
+import { compareDays, isoDay, readText, sanitizeRecords, todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
 import soilTable from "../../shared/soil-parameters.json";
 
@@ -219,7 +219,7 @@ export function sanitizeAnalyses(value: unknown): SoilAnalysis[] {
       id,
       fieldId: text("fieldId"),
       fieldName: text("fieldName"),
-      sampleDate: text("sampleDate"),
+      sampleDate: isoDay(source.sampleDate),
       depth: text("depth"),
       lab: text("lab"),
       texture: text("texture"),

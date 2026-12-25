@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
-import { clientKey, createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
+import { createRateLimiter, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount } from "@/lib/server/session";
 
 interface ForecastItem {
@@ -10,8 +10,7 @@ interface ForecastItem {
 
 // The OpenWeather quota is shared by the whole installation, so the route is
 // behind the session like the rest: it used to answer anyone who could reach
-// the server, and the cap below is counted against an address the caller can
-// write for itself. The cap is what is left to keep one signed-in client from
+// the server. The cap below is per account, and keeps one signed-in client from
 // burning through the quota on its own.
 const limiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 
@@ -19,12 +18,11 @@ const limiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 const UPSTREAM_TIMEOUT_MS = 15_000;
 
 export async function GET(request: NextRequest) {
-  // First, so a guest is neither counted nor answered: counted, a guest could
-  // use up the limit of everybody behind the same address.
+  // First, so a guest is neither counted nor answered.
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
 
-  if (limiter.isLimited(clientKey(request))) {
+  if (limiter.isLimited(auth.account.id)) {
     return tooManyRequests(
       "Çok fazla hava durumu isteği. Lütfen kısa süre sonra yeniden deneyin.",
       60
@@ -36,7 +34,7 @@ export async function GET(request: NextRequest) {
   const rawLon = searchParams.get("lon");
 
   if (!rawLat || !rawLon) {
-    return NextResponse.json({ error: "Enlem ve boylam gereklidir." }, { status: 400 });
+    return noStoreJson({ error: "Enlem ve boylam gereklidir." }, 400);
   }
 
   // Stricter than `parseFloat`, which would read "41.5abc" as 41.5. The only
@@ -46,7 +44,7 @@ export async function GET(request: NextRequest) {
 
   // Validate coordinates to prevent parameter injection & invalid geo queries
   if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-    return NextResponse.json({ error: "Koordinat değerleri geçersiz." }, { status: 400 });
+    return noStoreJson({ error: "Koordinat değerleri geçersiz." }, 400);
   }
 
   // The key is only ever read from the server environment. It is never accepted
@@ -55,18 +53,18 @@ export async function GET(request: NextRequest) {
 
   if (!API_KEY) {
     // `configured: false` lets the client show a setup hint rather than an error.
-    return NextResponse.json({
+    return noStoreJson({
       configured: false,
       error: "Hava durumu bu sunucuda yapılandırılmamış."
-    }, { status: 503 });
+    }, 503);
   }
 
   // Guard against a malformed value in the environment reaching the upstream API
   if (!/^[a-zA-Z0-9_-]{16,64}$/.test(API_KEY)) {
-    return NextResponse.json({
+    return noStoreJson({
       configured: false,
       error: "Tanımlı OPENWEATHER_API_KEY biçimi hatalı."
-    }, { status: 503 });
+    }, 503);
   }
 
   try {
@@ -94,7 +92,7 @@ export async function GET(request: NextRequest) {
 
     if (!currentRes.ok || !forecastRes.ok) {
       const errorMsg = !currentRes.ok && currentRes.status === 401 ? "API anahtarı geçersiz." : "Hava durumu sağlayıcısından veri alınamadı.";
-      return NextResponse.json({ error: errorMsg }, { status: 502 });
+      return noStoreJson({ error: errorMsg }, 502);
     }
 
     const currentData = await currentRes.json();
@@ -127,7 +125,7 @@ export async function GET(request: NextRequest) {
     
   } catch (error) {
     console.error("Weather API request failure:", error instanceof Error ? error.message : "Unknown error");
-    return NextResponse.json({ error: "Sunucu hatası oluştu." }, { status: 500 });
+    return noStoreJson({ error: "Sunucu hatası oluştu." }, 500);
   }
 }
 

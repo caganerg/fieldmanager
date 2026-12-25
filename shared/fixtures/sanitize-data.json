@@ -422,6 +422,7 @@
         "soilAnalyses": [
           {
             "id": "soil-x",
+            "sampleDate": "geçen salı",
             "ph": 7.4,
             "notes": null
           }
@@ -439,8 +440,15 @@
         "fertilizerLogs": [
           {
             "id": "fert-x",
+            "date": "01.03.2026",
             "type": true,
             "amount": 25
+          },
+          {
+            "id": "fert-y",
+            "date": "2026-03-01T09:30:00.000Z",
+            "type": "DAP (18-46-0)",
+            "amount": "20 kg/da"
           }
         ],
         "fertilizerTypes": [],
@@ -551,6 +559,14 @@
             "date": "",
             "type": "",
             "amount": ""
+          },
+          {
+            "id": "fert-y",
+            "fieldId": "",
+            "fieldName": "",
+            "date": "2026-03-01",
+            "type": "DAP (18-46-0)",
+            "amount": "20 kg/da"
           }
         ],
         "fertilizerTypes": [],

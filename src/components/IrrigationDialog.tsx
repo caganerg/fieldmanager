@@ -86,13 +86,17 @@ export default function IrrigationDialog({
 
   // Each opening starts a fresh record aimed at whatever field is selected now,
   // rather than reviving whatever half-filled form was left behind last time.
-  useEffect(() => {
-    if (!open) return;
-    const fieldId = selectedFieldId || fields[0]?.id || "";
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(createDraft(fieldId, areaByField.get(fieldId) ?? 0));
-    setError(null);
-  }, [open, selectedFieldId, fields, areaByField]);
+  // Once per opening: following `fields` emptied the form under whoever was
+  // filling it in, whenever somebody else's save arrived.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      const fieldId = selectedFieldId || fields[0]?.id || "";
+      setDraft(createDraft(fieldId, areaByField.get(fieldId) ?? 0));
+      setError(null);
+    }
+  }
 
   // A draft from the assistant fills the form over the fresh one above —
   // declared after it, so on an opening both run and this one wins. What the
@@ -115,7 +119,7 @@ export default function IrrigationDialog({
   }, [proposal, fields, areaByField, onDraftApplied]);
 
   const summary = useMemo(() => summarizeField(logs, draft.fieldId), [logs, draft.fieldId]);
-  const plans = useMemo(() => upcomingPlans(logs), [logs]);
+  const plans = useMemo(() => upcomingPlans(logs, fields), [logs, fields]);
 
   const fieldArea = areaByField.get(draft.fieldId) ?? 0;
   const draftArea = draftNumber(draft.area);

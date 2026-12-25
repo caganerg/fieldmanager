@@ -7,6 +7,10 @@ import { version } from "./package.json";
 // Dev-only additions: Turbopack/React's dev-mode debugging uses eval(), and
 // the HMR client needs a websocket back to the dev server — neither applies
 // to a production build, so both are kept out of the deployed policy.
+//
+// `script-src` keeps 'unsafe-inline' on purpose. The alternative is a nonce per
+// request, which takes a proxy.ts and rendering every page on demand; the app
+// never renders HTML it was given, so there is little for it to stop here.
 const isDev = process.env.NODE_ENV === "development";
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -15,6 +19,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: https://tile.openstreetmap.org",
   `connect-src 'self'${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
   "font-src 'self' data:",
+  "object-src 'none'",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",

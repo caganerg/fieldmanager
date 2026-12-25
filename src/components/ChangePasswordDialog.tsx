@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyRound, Loader2, ShieldAlert } from "lucide-react";
 
 import { useAuth } from "@/components/AuthProvider";
@@ -43,7 +43,13 @@ export default function ChangePasswordDialog({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
+  // Closes the dialog once "changed" has been read. Stopped by any other
+  // closing, or it would close the dialog again after somebody had reopened it.
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
+
   const close = (next: boolean) => {
+    clearTimeout(closeTimerRef.current);
     if (!next) {
       setCurrentPassword("");
       setNewPassword("");
@@ -77,7 +83,7 @@ export default function ChangePasswordDialog({
       return;
     }
     setDone(true);
-    setTimeout(() => close(false), 1200);
+    closeTimerRef.current = setTimeout(() => close(false), 1200);
   };
 
   return (
@@ -116,7 +122,7 @@ export default function ChangePasswordDialog({
               required
             />
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              At least {MIN_PASSWORD_LENGTH} characters.
+              {t.passwordLength.replace("{n}", String(MIN_PASSWORD_LENGTH))}
             </p>
           </div>
           <div className="space-y-1.5">

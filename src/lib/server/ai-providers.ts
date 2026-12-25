@@ -182,7 +182,9 @@ export class AiProviderError extends Error {
      * it. With an effort set, that part is usually the effort, which is why
      * `askProvider` tries once more without it.
      */
-    readonly rejected = false
+    readonly rejected = false,
+    /** That 400 named the cap on the answer's length as the part it refused. */
+    readonly capRefused = false
   ) {
     super(message);
     this.name = "AiProviderError";
@@ -198,7 +200,14 @@ const MAX_ANSWER_TOKENS = 2048;
 // With an effort asked for, the model thinks before it answers, and on the
 // hosted vendors that thinking is counted against the same cap. 2048 would be
 // spent before the first word of the answer.
+//
+// OpenAI and Gemini get this one whatever the effort: their models think without
+// being asked, and nothing in the answer to a default request says which do.
 const THINKING_ANSWER_TOKENS = 16_000;
+
+// The parameter's name as OpenAI and as Gemini spell it, the latter also the way
+// its errors do.
+const CAP_PARAMETER = /max_(completion_|output_)?tokens|maxOutputTokens/i;
 
 // Long enough for a thinking model on a real question, short enough that a
 // wedged vendor does not hold a route handler open indefinitely. Doubled when
@@ -240,9 +249,26 @@ const UNKNOWN_MODEL = "Sağlayıcı seçilen modeli tanımıyor.";
 const UNREACHABLE = "Sağlayıcıya ulaşılamadı.";
 const TIMED_OUT = "Model zamanında yanıt vermedi. Yeniden deneyin veya soruyu daraltın.";
 const OVERLOADED = "Sağlayıcı şu an yoğun. Biraz sonra yeniden deneyin.";
+const RAN_OUT = "Model yanıta geçmeden yanıt sınırına ulaştı; daha düşük bir efor deneyin veya soruyu daraltın.";
 
-function emptyAnswer(): never {
-  throw new AiProviderError("Sağlayıcı boş yanıt döndürdü.", 502);
+/** `ranOut` when the cap was reached before a word of the answer was written. */
+function emptyAnswer(ranOut = false): never {
+  throw new AiProviderError(ranOut ? RAN_OUT : "Sağlayıcı boş yanıt döndürdü.", 502);
+}
+
+/**
+ * Asks with a cap on the answer, and without one if that is what was refused.
+ *
+ * The cap is what keeps one question from running up a bill. A model that turns
+ * this one down has a lower limit of its own, which then does the same.
+ */
+async function withCap<T>(ask: (cap: number | undefined) => Promise<T>): Promise<T> {
+  try {
+    return await ask(THINKING_ANSWER_TOKENS);
+  } catch (error) {
+    if (error instanceof AiProviderError && error.capRefused) return ask(undefined);
+    throw error;
+  }
 }
 
 async function callAnthropic({
@@ -281,7 +307,7 @@ async function callAnthropic({
     if (response.stop_reason === "refusal") {
       throw new AiProviderError("Model bu soruyu yanıtlamayı reddetti.", 422);
     }
-    return text === "" ? emptyAnswer() : text;
+    return text === "" ? emptyAnswer(response.stop_reason === "max_tokens") : text;
   } catch (error) {
     if (error instanceof AiProviderError) throw error;
     if (error instanceof Anthropic.APIUserAbortError || signal?.aborted) cancelled();
@@ -361,7 +387,8 @@ async function requestJson(
     throw new AiProviderError(
       `Sağlayıcı hata döndürdü (${response.status}).`,
       502,
-      response.status === 400
+      response.status === 400,
+      response.status === 400 && CAP_PARAMETER.test(detail)
     );
   }
 
@@ -381,24 +408,25 @@ async function callOpenAi({ apiKey, model, system, messages, effort, signal }: A
       { role: "system", content: system },
       ...messages.map((message) => ({ role: message.role, content: message.content })),
     ],
-    // No token cap is sent on purpose: the field that carries one was renamed
-    // between model generations, and the model here is operator configuration,
-    // so either spelling risks a 400 on half of them. Brevity is asked for in
-    // the system prompt instead.
     ...(effort === "default" ? {} : { reasoning_effort: effort }),
   };
 
-  const data = (await requestJson(
-    "https://api.openai.com/v1/chat/completions",
-    { Authorization: `Bearer ${apiKey}` },
-    payload,
-    "OpenAI",
-    timeoutFor(effort),
-    signal
-  )) as { choices?: { message?: { content?: unknown } }[] };
+  const data = (await withCap((cap) =>
+    requestJson(
+      "https://api.openai.com/v1/chat/completions",
+      { Authorization: `Bearer ${apiKey}` },
+      { ...payload, max_completion_tokens: cap },
+      "OpenAI",
+      timeoutFor(effort),
+      signal
+    )
+  )) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] };
 
-  const text = data.choices?.[0]?.message?.content;
-  return typeof text === "string" && text.trim() !== "" ? text.trim() : emptyAnswer();
+  const choice = data.choices?.[0];
+  const text = choice?.message?.content;
+  return typeof text === "string" && text.trim() !== ""
+    ? text.trim()
+    : emptyAnswer(choice?.finish_reason === "length");
 }
 
 async function callGemini({ apiKey, model, system, messages, effort, signal }: AiCall): Promise<string> {
@@ -410,31 +438,42 @@ async function callGemini({ apiKey, model, system, messages, effort, signal }: A
       role: message.role === "assistant" ? "model" : "user",
       parts: [{ text: message.content }],
     })),
-    // `thinkingLevel` is the newer models' spelling; the older ones take a
-    // token budget instead and answer 400, which is then asked again without.
-    ...(effort === "default"
-      ? {}
-      : { generationConfig: { thinkingConfig: { thinkingLevel: effort } } }),
   };
+  // `thinkingLevel` is the newer models' spelling; the older ones take a
+  // token budget instead and answer 400, which is then asked again without.
+  const thinking = effort === "default" ? undefined : { thinkingConfig: { thinkingLevel: effort } };
 
   // The key goes in a header rather than the query string the Gemini docs
   // reach for first: a URL travels into proxy logs and error reports, which is
   // exactly how the weather key used to leak before it was moved server-side.
-  const data = (await requestJson(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    { "x-goog-api-key": apiKey },
-    payload,
-    "Gemini",
-    timeoutFor(effort),
-    signal
-  )) as { candidates?: { content?: { parts?: { text?: unknown }[] } }[] };
+  const data = (await withCap((cap) =>
+    requestJson(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      { "x-goog-api-key": apiKey },
+      {
+        ...payload,
+        // Left out, rather than sent empty, when there is nothing to configure.
+        ...((cap || thinking) && { generationConfig: { maxOutputTokens: cap, ...thinking } }),
+      },
+      "Gemini",
+      timeoutFor(effort),
+      signal
+    )
+  )) as {
+    candidates?: {
+      content?: { parts?: { text?: unknown; thought?: unknown }[] };
+      finishReason?: unknown;
+    }[];
+  };
 
-  const text = (data.candidates?.[0]?.content?.parts || [])
-    .map((part) => (typeof part.text === "string" ? part.text : ""))
+  const candidate = data.candidates?.[0];
+  const text = (candidate?.content?.parts || [])
+    // A part marked as a thought is not the answer, whatever it says.
+    .map((part) => (typeof part.text === "string" && part.thought !== true ? part.text : ""))
     .join("")
     .trim();
 
-  return text === "" ? emptyAnswer() : text;
+  return text === "" ? emptyAnswer(candidate?.finishReason === "MAX_TOKENS") : text;
 }
 
 async function callOllama({ baseUrl, model, system, messages, effort, signal }: AiCall): Promise<string> {

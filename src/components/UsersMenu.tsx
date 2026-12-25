@@ -380,7 +380,7 @@ export default function UsersMenu({
                   </div>
                 ) : filtered.length === 0 ? (
                   <div className="text-center py-6 text-zinc-400 text-xs">
-                    No matching people found.
+                    {t.team.noMatch}
                   </div>
                 ) : (
                   filtered.map((account) => {
@@ -441,7 +441,7 @@ export default function UsersMenu({
                                 }
                               >
                                 <KeyRound className="w-3 h-3" />
-                                {account.hasLogin ? `@${account.username}` : "no sign-in"}
+                                {account.hasLogin ? `@${account.username}` : t.noLoginBadge}
                               </span>
                             </div>
                           </div>
@@ -500,7 +500,7 @@ export default function UsersMenu({
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${style.pill}`}
                       >
-                        {roleCounts[role]} {roleCounts[role] === 1 ? "person" : "people"}
+                        {t.team.personCount.replace("{n}", String(roleCounts[role]))}
                       </span>
                     </div>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
@@ -535,7 +535,7 @@ export default function UsersMenu({
               <div className="max-h-[270px] overflow-y-auto space-y-1.5 pr-0.5">
                 {activities.length === 0 ? (
                   <div className="text-center py-8 text-zinc-400 text-xs">
-                    No activity recorded yet. Actions like adding fields or people will appear here.
+                    {t.team.activityEmpty}
                   </div>
                 ) : (
                   activities.map((act) => {

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import {
   ALL_FIELDS,
@@ -35,10 +35,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   const isAdmin = auth.account.role === "admin";
   const isSelf = auth.account.id === id;
   if (!isAdmin && !isSelf) {
-    return NextResponse.json(
-      { error: "Başkasını yalnızca yönetici düzenleyebilir." },
-      { status: 403 }
-    );
+    return noStoreJson({ error: "Başkasını yalnızca yönetici düzenleyebilir." }, 403);
   }
 
   const parsed = await readJsonBody(request, MAX_BODY_BYTES);
@@ -50,7 +47,7 @@ export async function PATCH(request: NextRequest, context: Context) {
 
   if (typeof source?.name === "string") {
     const name = source.name.trim();
-    if (!name) return NextResponse.json({ error: "Ad gereklidir." }, { status: 400 });
+    if (!name) return noStoreJson({ error: "Ad gereklidir." }, 400);
     update.name = name;
   }
   if (typeof source?.email === "string") update.email = source.email;
@@ -62,20 +59,20 @@ export async function PATCH(request: NextRequest, context: Context) {
     source?.username !== undefined ||
     source?.password !== undefined;
   if (privileged && !isAdmin) {
-    return NextResponse.json(
-      { error: "Rol, tarla erişimi ve giriş bilgilerini yalnızca yönetici değiştirebilir." },
-      { status: 403 }
+    return noStoreJson(
+      { error: "Rol, tarla ataması ve giriş bilgilerini yalnızca yönetici değiştirebilir." },
+      403
     );
   }
 
   if (source?.role !== undefined) {
     if (!isAccountRole(source.role)) {
-      return NextResponse.json({ error: "Bilinmeyen rol." }, { status: 400 });
+      return noStoreJson({ error: "Bilinmeyen rol." }, 400);
     }
     if (isSelf && source.role !== "admin") {
       // Letting an admin demote themselves is how an installation loses its
       // last administrator by accident.
-      return NextResponse.json({ error: "Kendi rolünüzü değiştiremezsiniz." }, { status: 409 });
+      return noStoreJson({ error: "Kendi rolünüzü değiştiremezsiniz." }, 409);
     }
     update.role = source.role as AccountRole;
   }
@@ -87,15 +84,17 @@ export async function PATCH(request: NextRequest, context: Context) {
   }
 
   if (source?.username !== undefined) {
+    // An empty username takes the login away, and anything that is not text
+    // normalises to an empty one.
+    if (typeof source.username !== "string") {
+      return noStoreJson({ error: "Kullanıcı adı metin olmalıdır." }, 400);
+    }
     const username = normalizeUsername(source.username);
     if (username) {
       const invalid = validateUsername(username);
-      if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+      if (invalid) return noStoreJson({ error: invalid }, 400);
     } else if (isSelf) {
-      return NextResponse.json(
-        { error: "Kendi girişinizi kaldıramazsınız." },
-        { status: 409 }
-      );
+      return noStoreJson({ error: "Kendi girişinizi kaldıramazsınız." }, 409);
     }
     update.username = username;
   }
@@ -103,21 +102,18 @@ export async function PATCH(request: NextRequest, context: Context) {
   if (source?.password !== undefined && source.password !== "") {
     const password = typeof source.password === "string" ? source.password : "";
     const invalid = validatePassword(password);
-    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+    if (invalid) return noStoreJson({ error: invalid }, 400);
     if (isSelf) {
       // Your own password goes through /api/auth/password, which asks for the
       // current one first.
-      return NextResponse.json(
-        { error: "Parolanızı profilinizden değiştirin." },
-        { status: 409 }
-      );
+      return noStoreJson({ error: "Parolanızı profilinizden değiştirin." }, 409);
     }
     update.password = password;
   }
 
   try {
     const result = await updateAccount(id, update);
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) return noStoreJson({ error: result.error }, result.status);
     return noStoreJson({ account: result.value });
   } catch (error) {
     return storeFailure(error);
@@ -130,12 +126,12 @@ export async function DELETE(request: NextRequest, context: Context) {
   const { id } = await context.params;
 
   if (id === auth.account.id) {
-    return NextResponse.json({ error: "Kendi hesabınızı silemezsiniz." }, { status: 409 });
+    return noStoreJson({ error: "Kendi hesabınızı silemezsiniz." }, 409);
   }
 
   try {
     const result = await deleteAccount(id);
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) return noStoreJson({ error: result.error }, result.status);
     return noStoreJson({ ok: true });
   } catch (error) {
     return storeFailure(error);

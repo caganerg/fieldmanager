@@ -413,6 +413,22 @@ export async function updateAccount(
       if (input.username !== undefined) {
         const username = normalizeUsername(input.username);
         if (username && usernameTaken(username, id)) return USERNAME_TAKEN;
+        // The two go together, as they do when a person is added: a username
+        // alone is taken from everybody else and lets nobody in. One that is
+        // already there without a password may stay, or that person could not
+        // be edited at all.
+        if (
+          username &&
+          username !== account.username &&
+          account.passwordHash === "" &&
+          !input.password
+        ) {
+          return {
+            ok: false,
+            error: "Kullanıcı adı verirken bir parola da belirleyin.",
+            status: 400,
+          };
+        }
         account.username = username;
         // Taking the username away takes the login with it; leaving a hash
         // behind for a name nobody can type is just a stale secret.

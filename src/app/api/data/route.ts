@@ -7,12 +7,7 @@ import {
   readRevision,
   saveData,
 } from "@/lib/server/data-store";
-import {
-  clientKey,
-  createRateLimiter,
-  readJsonBody,
-  tooManyRequests,
-} from "@/lib/server/rate-limit";
+import { createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount, requireEditor } from "@/lib/server/session";
 
 // Reads and writes the file on every request, so it must never be prerendered
@@ -31,10 +26,10 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const limiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 
-function failure(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback;
-  console.error("Field data store failure:", message);
-  return NextResponse.json({ error: message }, { status: 500 });
+/** The detail, which names the file, is for the operator and goes to the log. */
+function failure(error: unknown, message: string) {
+  console.error(`Field data store failure (${dataFileLocation()}):`, error instanceof Error ? error.message : error);
+  return noStoreJson({ error: `${message} Ayrıntı sunucu günlüğünde.` }, 500);
 }
 
 export async function GET(request: NextRequest) {
@@ -53,7 +48,7 @@ export async function GET(request: NextRequest) {
 
     return noStoreJson(await readDocument());
   } catch (error) {
-    return failure(error, `Veri dosyası okunamadı: ${dataFileLocation()}`);
+    return failure(error, "Kayıtlı veriler okunamadı.");
   }
 }
 
@@ -61,7 +56,7 @@ export async function PUT(request: NextRequest) {
   const auth = await requireEditor(request);
   if ("response" in auth) return auth.response;
 
-  if (limiter.isLimited(clientKey(request))) {
+  if (limiter.isLimited(auth.account.id)) {
     return tooManyRequests("Çok fazla kayıt isteği. Lütfen kısa süre sonra yeniden deneyin.", 60);
   }
 
@@ -71,9 +66,9 @@ export async function PUT(request: NextRequest) {
   const payload = parsed.body as { revision?: unknown; data?: unknown } | null;
   const revision = Number(payload?.revision);
   if (!payload || !Number.isFinite(revision) || revision < 0) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: "Sayısal bir `revision` ve bir `data` nesnesi gereklidir." },
-      { status: 400 }
+      400
     );
   }
 
@@ -89,8 +84,8 @@ export async function PUT(request: NextRequest) {
     // The request's fault, not the store's: a slice was left out, and writing
     // it would have erased that slice. Nothing was written.
     if (error instanceof IncompleteDataError) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return noStoreJson({ error: error.message }, 400);
     }
-    return failure(error, `Veri dosyası yazılamadı: ${dataFileLocation()}`);
+    return failure(error, "Değişiklikler kaydedilemedi.");
   }
 }

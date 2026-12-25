@@ -1,7 +1,16 @@
 import { sanitizeHarvestLogs, type HarvestLog } from "@/lib/harvest";
 import { sanitizeIrrigationLogs, type IrrigationLog } from "@/lib/irrigation";
 import { sanitizeProtectionLogs, type ProtectionLog } from "@/lib/protection";
-import { MAX_ID, asRecord, nameKey, oneOf, readText, sanitizeRecords } from "@/lib/records";
+import {
+  MAX_ID,
+  asRecord,
+  compareDays,
+  isoDay,
+  nameKey,
+  oneOf,
+  readText,
+  sanitizeRecords,
+} from "@/lib/records";
 import { sanitizeAnalyses, type SoilAnalysis } from "@/lib/soil";
 import { sanitizeSowingLogs, type SowingLog } from "@/lib/sowing";
 import {
@@ -219,7 +228,7 @@ export function sanitizeFertilizerLogs(value: unknown): FertilizerLog[] {
       id,
       fieldId: readText(source.fieldId, MAX_ID),
       fieldName: readText(source.fieldName, MAX_NAME),
-      date: readText(source.date, 32),
+      date: isoDay(source.date),
       type: readText(source.type, MAX_NAME),
       amount: readText(source.amount, 32),
     }),
@@ -264,6 +273,15 @@ export function fertilizerLogsForField(
   return logs.filter((log) =>
     log.fieldId ? log.fieldId === field.id : log.fieldName === field.name
   );
+}
+
+/**
+ * Newest first; records without a usable date sort to the bottom. The list is
+ * kept in the order it was entered, which is not the order it was applied in
+ * once somebody enters last month's.
+ */
+export function byNewestFertilizer(a: FertilizerLog, b: FertilizerLog): number {
+  return compareDays(a.date, b.date, "newest");
 }
 
 export function sanitizeActivities(value: unknown): ActivityItem[] {

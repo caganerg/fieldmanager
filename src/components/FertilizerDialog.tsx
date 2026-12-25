@@ -25,8 +25,13 @@ import {
   measuredKeys,
 } from "@/lib/soil";
 import { formatDay } from "@/lib/utils";
-import { todayIso } from "@/lib/records";
-import { FERTILIZER_PRESETS, fertilizerTypeKey, matchFertilizerType } from "@/lib/field-data";
+import { draftNumber, isoDay, todayIso } from "@/lib/records";
+import {
+  FERTILIZER_PRESETS,
+  byNewestFertilizer,
+  fertilizerTypeKey,
+  matchFertilizerType,
+} from "@/lib/field-data";
 import FertilizerTypesSection from "@/components/FertilizerTypesSection";
 
 // The option that turns the type list into a text box. Not a product name a
@@ -66,6 +71,12 @@ export default function FertilizerDialog({
     amount: "15",
     date: todayIso(),
   });
+  const [error, setError] = useState<string | null>(null);
+
+  const edit = (changes: Partial<typeof draft>) => {
+    setDraft((prev) => ({ ...prev, ...changes }));
+    setError(null);
+  };
 
   const hasFields = fields.length > 0;
 
@@ -114,6 +125,7 @@ export default function FertilizerDialog({
         fieldId: selectedFieldId || fields[0]?.id || "",
         date: todayIso(),
       }));
+      setError(null);
     }
   }
 
@@ -133,8 +145,11 @@ export default function FertilizerDialog({
       customType: proposal.type && !known ? proposal.type : "",
       amount: proposal.amountKgPerDa > 0 ? String(proposal.amountKgPerDa) : prev.amount,
     }));
+    setError(null);
     onDraftApplied?.();
   }, [proposal, typeOptions, fields, onDraftApplied]);
+
+  const history = useMemo(() => [...fertilizerLogs].sort(byNewestFertilizer), [fertilizerLogs]);
 
   // The report that describes the soil the fertiliser is going onto. Only the
   // newest one counts — an older sample was superseded by it.
@@ -149,7 +164,20 @@ export default function FertilizerDialog({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const field = fields.find((f) => f.id === draft.fieldId);
-    if (!field || chosenType === "") return;
+    if (!field) {
+      setError(hasFields ? t.logNeedsPick : t.fertilizer.needsField);
+      return;
+    }
+    if (chosenType === "") return;
+    const amount = draftNumber(draft.amount);
+    if (amount <= 0) {
+      setError(t.fertilizer.needsAmount);
+      return;
+    }
+    if (isoDay(draft.date) === "") {
+      setError(t.fertilizer.needsDate);
+      return;
+    }
     setFertilizerLogs((prev) => [
       {
         id: createId(),
@@ -157,7 +185,7 @@ export default function FertilizerDialog({
         fieldName: field.name,
         date: draft.date,
         type: chosenType,
-        amount: `${draft.amount} kg/da`,
+        amount: `${amount} kg/da`,
       },
       ...prev,
     ]);
@@ -251,6 +279,8 @@ export default function FertilizerDialog({
           </div>
 
           <form
+            // The checks in handleSubmit speak Turkish; the browser's own may not.
+            noValidate
             onSubmit={handleSubmit}
             className="p-3.5 bg-amber-50/60 dark:bg-amber-950/30 rounded-xl border border-amber-100 dark:border-amber-900/50 space-y-3"
           >
@@ -261,7 +291,7 @@ export default function FertilizerDialog({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">{t.logField}</Label>
-                <FieldSelect fields={fields} value={draft.fieldId} onChange={(fieldId) => setDraft({ ...draft, fieldId })} />
+                <FieldSelect fields={fields} value={draft.fieldId} onChange={(fieldId) => edit({ fieldId })} />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -274,7 +304,7 @@ export default function FertilizerDialog({
                   className="h-8 text-xs bg-white dark:bg-zinc-900"
                   placeholder="15"
                   value={draft.amount}
-                  onChange={(event) => setDraft({ ...draft, amount: event.target.value })}
+                  onChange={(event) => edit({ amount: event.target.value })}
                 />
               </div>
             </div>
@@ -286,7 +316,7 @@ export default function FertilizerDialog({
                 <select
                   className={SELECT_CLASS}
                   value={selectedType}
-                  onChange={(event) => setDraft({ ...draft, type: event.target.value })}
+                  onChange={(event) => edit({ type: event.target.value })}
                 >
                   {FERTILIZER_PRESETS.map((type) => (
                     <option key={type} value={type}>
@@ -312,7 +342,7 @@ export default function FertilizerDialog({
                     placeholder={t.fertilizer.newTypePlaceholder}
                     aria-label={t.fertilizer.newTypeLabel}
                     value={draft.customType}
-                    onChange={(event) => setDraft({ ...draft, customType: event.target.value })}
+                    onChange={(event) => edit({ customType: event.target.value })}
                   />
                 )}
               </div>
@@ -324,14 +354,14 @@ export default function FertilizerDialog({
                   type="date"
                   className="h-8 text-xs bg-white dark:bg-zinc-900"
                   value={draft.date}
-                  onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+                  onChange={(event) => edit({ date: event.target.value })}
                 />
               </div>
             </div>
             <Button
               type="submit"
               size="sm"
-              disabled={!canEdit || draft.fieldId === "" || chosenType === ""}
+              disabled={!canEdit || !hasFields || chosenType === ""}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs h-8"
             >
               {t.fertilizer.save}
@@ -341,9 +371,9 @@ export default function FertilizerDialog({
                 {t.readOnlyNotice}
               </p>
             )}
-            {!hasFields && (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-                {t.fertilizer.needsField}
+            {(error || !hasFields) && (
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 text-center">
+                {hasFields ? error : t.fertilizer.needsField}
               </p>
             )}
           </form>
@@ -362,12 +392,12 @@ export default function FertilizerDialog({
               {t.fertilizer.historyTitle}
             </h4>
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
-              {fertilizerLogs.length === 0 ? (
+              {history.length === 0 ? (
                 <div className="p-4 text-center text-xs text-zinc-400 bg-zinc-50/50 dark:bg-zinc-900/50 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800">
                   {t.fertilizer.empty}
                 </div>
               ) : (
-                fertilizerLogs.map((log) => (
+                history.map((log) => (
                   <div
                     key={log.id}
                     className="group flex items-center justify-between gap-2 p-2.5 rounded-lg border bg-zinc-50/50 dark:bg-zinc-900/50 text-xs"

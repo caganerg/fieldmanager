@@ -144,14 +144,18 @@ export default function ProtectionDialog({
 
   // Each opening aims at whatever field is selected now, the way the irrigation
   // and soil dialogs do, rather than reviving the form left behind last time.
-  useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(createDraft(selectedFieldId || fields[0]?.id || ""));
-    setError(null);
-  }, [open, selectedFieldId, fields]);
+  // Once per opening: following `fields` emptied the form under whoever was
+  // filling it in, whenever somebody else's save arrived.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft(createDraft(selectedFieldId || fields[0]?.id || ""));
+      setError(null);
+    }
+  }
 
-  // A draft from the assistant, over the effect above. A state or method it did
+  // A draft from the assistant, over the opening above. A state or method it did
   // not give keeps the form's: applied and chemical, the same fallbacks the
   // sanitiser uses and for its reasons.
   useEffect(() => {

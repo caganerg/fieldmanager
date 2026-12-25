@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Activity, Plus, ChevronDown, FlaskConical, CalendarDays } from "lucide-react";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
@@ -128,14 +128,18 @@ export default function SoilAnalysisDialog({
 
   // Each opening starts a fresh report aimed at whatever field is selected now,
   // rather than reviving whatever half-filled form was left behind last time.
-  useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDraft(createDraft(selectedFieldId || fields[0]?.id || ""));
-    setShowMicro(false);
-    setExpandedId(null);
-    setError(null);
-  }, [open, selectedFieldId, fields]);
+  // Once per opening: following `fields` emptied a report of fifteen readings
+  // under whoever was typing it in, whenever somebody else's save arrived.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft(createDraft(selectedFieldId || fields[0]?.id || ""));
+      setShowMicro(false);
+      setExpandedId(null);
+      setError(null);
+    }
+  }
 
   const fieldAnalyses = useMemo(
     () => analysesForField(analyses, draft.fieldId),

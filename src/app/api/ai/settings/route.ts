@@ -7,14 +7,10 @@ import {
   listModels,
   MAX_MODEL_NAME,
   readBackends,
+  type StoredAiChoice,
 } from "@/lib/server/ai-providers";
 import { assistantSettings, writeStoredChoice } from "@/lib/server/ai-settings";
-import {
-  clientKey,
-  createRateLimiter,
-  readJsonBody,
-  tooManyRequests,
-} from "@/lib/server/rate-limit";
+import { createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount, requireAdmin } from "@/lib/server/session";
 
 /**
@@ -32,17 +28,36 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 4 * 1024;
 const limiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 
+function failure(error: unknown, message: string) {
+  console.error("Assistant settings failure:", error instanceof Error ? error.message : error);
+  return noStoreJson({ error: message }, 500);
+}
+
 export async function GET(request: NextRequest) {
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
-  return noStoreJson(await assistantSettings());
+  try {
+    return noStoreJson(await assistantSettings());
+  } catch (error) {
+    return failure(error, "Asistan ayarları okunamadı.");
+  }
+}
+
+/** Stores the choice and answers with what it comes to. */
+async function store(choice: StoredAiChoice) {
+  try {
+    await writeStoredChoice(choice);
+    return noStoreJson(await assistantSettings());
+  } catch (error) {
+    return failure(error, "Asistan ayarları kaydedilemedi.");
+  }
 }
 
 export async function PUT(request: NextRequest) {
   const auth = await requireAdmin(request, "Asistanın modelini yalnızca yönetici seçebilir.");
   if ("response" in auth) return auth.response;
 
-  if (limiter.isLimited(clientKey(request))) {
+  if (limiter.isLimited(auth.account.id)) {
     return tooManyRequests("Çok fazla istek. Lütfen biraz bekleyin.", 60);
   }
 
@@ -56,8 +71,7 @@ export async function PUT(request: NextRequest) {
 
   // No provider means "the server default"; the effort is kept either way.
   if (body.provider === null || body.provider === undefined || body.provider === "") {
-    await writeStoredChoice({ provider: null, model: "", effort: body.effort });
-    return noStoreJson(await assistantSettings());
+    return store({ provider: null, model: "", effort: body.effort });
   }
 
   const backends = readBackends();
@@ -74,9 +88,8 @@ export async function PUT(request: NextRequest) {
     }
   } catch (error) {
     if (error instanceof AiProviderError) return noStoreJson({ error: error.message }, error.status);
-    throw error;
+    return failure(error, "Model listesi alınamadı.");
   }
 
-  await writeStoredChoice({ provider: body.provider, model, effort: body.effort });
-  return noStoreJson(await assistantSettings());
+  return store({ provider: body.provider, model, effort: body.effort });
 }

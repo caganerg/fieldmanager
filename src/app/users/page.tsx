@@ -329,7 +329,7 @@ export default function UsersPage() {
             })}
             {accounts.length === 0 && !isLoading && (
               <li className="px-6 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                Nobody here yet.
+                {t.team.empty}
               </li>
             )}
           </ul>

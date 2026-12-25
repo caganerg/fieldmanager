@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { roleCanEdit, type PublicAccount } from "@/lib/auth";
 import { accountForToken, authFileLocation, destroySession } from "@/lib/server/auth-store";
+import { isCrossSite, isSecureRequest } from "@/lib/server/request";
 
 /**
  * Turning a request into the account that made it, and back into a cookie.
@@ -22,17 +23,6 @@ export async function accountFromRequest(request: NextRequest): Promise<PublicAc
   const token = sessionTokenFromRequest(request);
   if (!token) return null;
   return accountForToken(token);
-}
-
-/**
- * `secure` follows the scheme the browser actually used. Hard-coding it would
- * break the documented setup — a LAN install reached over plain http — and
- * leaving it off would weaken a proper https deployment.
- */
-function isSecureRequest(request: NextRequest): boolean {
-  const forwarded = request.headers.get("x-forwarded-proto");
-  if (forwarded) return forwarded.split(",")[0].trim() === "https";
-  return request.nextUrl.protocol === "https:";
 }
 
 /** What setting and clearing the cookie have in common. */
@@ -76,20 +66,27 @@ export function unauthorized(): NextResponse {
 
 /**
  * A store that cannot be read at all — a corrupt or unreadable account file.
- * It says which file, the way the data route does: the operator is the only one
- * who can fix it, and "something went wrong" would not tell them where to look.
+ * Which file, and what is wrong with it, goes to the log: the operator is the
+ * only one who can fix it, and this answer also reaches visitors who have not
+ * signed in, who are not to be told where the server keeps its files.
  */
 export function storeFailure(error: unknown): NextResponse {
-  const message =
-    error instanceof Error
-      ? error.message
-      : `Hesap dosyası okunamadı: ${authFileLocation()}`;
-  console.error("Account store failure:", message);
-  return noStoreJson({ error: message }, 500);
+  console.error(`Account store failure (${authFileLocation()}):`, error instanceof Error ? error.message : error);
+  return noStoreJson({ error: "Hesap verilerine erişilemedi. Ayrıntı sunucu günlüğünde." }, 500);
 }
 
 export function forbidden(message = "Bu hesabın bunu yapma yetkisi yok."): NextResponse {
   return noStoreJson({ error: message }, 403);
+}
+
+/**
+ * The refusal for a change another site's page asked for, or null. Part of
+ * `requireAccount`; the two routes that work without a session, signing in and
+ * signing out, call it themselves.
+ */
+export function refuseCrossSite(request: NextRequest): NextResponse | null {
+  if (request.method === "GET" || request.method === "HEAD" || !isCrossSite(request)) return null;
+  return forbidden("İstek başka bir siteden geldiği için reddedildi.");
 }
 
 /**
@@ -103,6 +100,9 @@ export function forbidden(message = "Bu hesabın bunu yapma yetkisi yok."): Next
 export async function requireAccount(
   request: NextRequest
 ): Promise<{ account: PublicAccount } | { response: NextResponse }> {
+  const refused = refuseCrossSite(request);
+  if (refused) return { response: refused };
+
   let account: PublicAccount | null;
   try {
     account = await accountFromRequest(request);

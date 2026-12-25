@@ -13,6 +13,7 @@ import HistoryControls from "@/components/HistoryControls";
 import OverviewStrip from "@/components/OverviewStrip";
 import FieldHarvestPanel from "@/components/FieldHarvestPanel";
 import FieldSowingLine from "@/components/FieldSowingLine";
+import GroupNameField from "@/components/GroupNameField";
 import ToolsBar from "@/components/ToolsBar";
 import UsersMenu from "@/components/UsersMenu";
 import FieldDataProvider, { useFieldData, type SyncStatus } from "@/components/FieldDataProvider";
@@ -204,7 +205,7 @@ function Dashboard() {
   const handleSaveField = () => {
     if (pendingCoordinates) {
       // Create new field
-      const fieldName = formData.name || `${t.fieldDefaultName} ${fields.length + 1}`;
+      const fieldName = formData.name.trim() || `${t.fieldDefaultName} ${fields.length + 1}`;
       const newField: FieldPolygon = {
         id: createId(),
         name: fieldName,
@@ -214,16 +215,20 @@ function Dashboard() {
       setFields([...fields, newField]);
       setPendingCoordinates(null);
       setSelectedFieldId(newField.id);
+      setFormData({ ...formData, name: fieldName });
       addActivity(t.activity.addedField.replace("{name}", newField.name), "field_add");
     } else if (selectedFieldId) {
       // Update existing field
       const prevField = fields.find(f => f.id === selectedFieldId);
-      const updatedName = formData.name || prevField?.name || t.fieldDefaultName;
+      if (!prevField) return;
+      // An emptied name keeps the one the field had, and the form says so.
+      const updatedName = formData.name.trim() || prevField.name || t.fieldDefaultName;
       setFields(fields.map(f => f.id === selectedFieldId ? {
         ...f,
-        name: formData.name,
+        name: updatedName,
         ...fieldValuesFrom(formData),
       } : f));
+      setFormData({ ...formData, name: updatedName });
       addActivity(t.activity.updatedField.replace("{name}", updatedName), "field_edit");
     }
   };
@@ -283,6 +288,7 @@ function Dashboard() {
 
   const handleRenameGroup = (id: string, newName: string) => {
     setGroups(groups.map(g => g.id === id ? { ...g, name: newName } : g));
+    addActivity(t.activity.renamedGroup.replace("{name}", newName));
   };
 
   const toggleGroupExpand = (groupId: string) => {
@@ -396,6 +402,12 @@ function Dashboard() {
 
   // Where the view is, rather than the name of the view.
   const selectedField = fields.find(f => f.id === selectedFieldId);
+
+  // What was selected can go from under the panel: an undo, or a deletion in
+  // another session. Left open, the panel offered to save a field that is not
+  // there, and logged the save.
+  if (selectedFieldId !== null && !selectedField) setSelectedFieldId(null);
+  if (selectedGroupId !== null && !groups.some(g => g.id === selectedGroupId)) setSelectedGroupId(null);
 
   // The form is a copy, and a sowing record or an undo changes the field under
   // it; left alone, the next save here would put the old values back.
@@ -731,7 +743,7 @@ function Dashboard() {
               fields={fields}
               activities={activities}
               onAddActivity={addActivity}
-              onClearActivities={canEdit ? clearActivities : undefined}
+              onClearActivities={user?.isAdmin ? clearActivities : undefined}
             />
 
           </div>
@@ -821,16 +833,14 @@ function Dashboard() {
 
               return (
                 <>
-                  <div className="space-y-2">
-                    <Label htmlFor="groupName">{t.groupName}</Label>
-                    <Input
-                      id="groupName"
-                      value={group?.name || ""}
-                      onChange={(e) => group && handleRenameGroup(group.id, e.target.value)}
-                      placeholder={t.groupName}
+                  {group && (
+                    <GroupNameField
+                      key={group.id}
+                      name={group.name}
                       disabled={!canEdit}
+                      onRename={(name) => handleRenameGroup(group.id, name)}
                     />
-                  </div>
+                  )}
                   <div className="space-y-4 pt-4 border-t border-zinc-100 dark:border-zinc-800">
                     <div>
                       <div className="text-sm text-zinc-500 mb-1">{t.totalFields}</div>
@@ -1047,10 +1057,12 @@ function Dashboard() {
 /**
  * The gate. A visitor is a guest until the server says otherwise, and the
  * dashboard — with the provider that reads and writes the workspace — is only
- * mounted for a session the server has recognised.
+ * mounted for a session the server has recognised. It is mounted anew for another
+ * person, who can take this tab over without a sign-out in it: the session
+ * belongs to the browser, and the conversation with the assistant to one of them.
  */
 export default function Page() {
-  const { status, ready } = useAuth();
+  const { status, ready, user } = useAuth();
 
   if (!ready) {
     return (
@@ -1063,7 +1075,7 @@ export default function Page() {
   if (status !== "authenticated") return <GuestScreen />;
 
   return (
-    <FieldDataProvider>
+    <FieldDataProvider key={user?.id}>
       <AssistantProvider>
         <Dashboard />
       </AssistantProvider>

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import {
   ALL_FIELDS,
@@ -58,19 +58,19 @@ export async function POST(request: NextRequest) {
 
   const source = body as Record<string, unknown> | null;
   const name = typeof source?.name === "string" ? source.name.trim() : "";
-  if (!name) return NextResponse.json({ error: "Ad gereklidir." }, { status: 400 });
+  if (!name) return noStoreJson({ error: "Ad gereklidir." }, 400);
 
   if (!isAccountRole(source?.role)) {
-    return NextResponse.json({ error: "Bu kişi için bir rol seçin." }, { status: 400 });
+    return noStoreJson({ error: "Bu kişi için bir rol seçin." }, 400);
   }
 
   const username = normalizeUsername(source?.username);
   const password = typeof source?.password === "string" ? source.password : "";
   if (username || password) {
     const usernameError = validateUsername(username);
-    if (usernameError) return NextResponse.json({ error: usernameError }, { status: 400 });
+    if (usernameError) return noStoreJson({ error: usernameError }, 400);
     const passwordError = validatePassword(password);
-    if (passwordError) return NextResponse.json({ error: passwordError }, { status: 400 });
+    if (passwordError) return noStoreJson({ error: passwordError }, 400);
   }
 
   try {
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       username,
       password,
     });
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) return noStoreJson({ error: result.error }, result.status);
     return noStoreJson({ account: result.value }, 201);
   } catch (error) {
     return storeFailure(error);

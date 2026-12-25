@@ -261,6 +261,9 @@ export default function AccountDialog({
                 {t.team.allFields}
               </label>
             </div>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+              {t.team.assignmentHint}
+            </p>
 
             {!form.allFields && (
               <div className="space-y-1.5 max-h-32 overflow-y-auto pt-1">
@@ -298,7 +301,7 @@ export default function AccountDialog({
             <div className="space-y-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                 <KeyRound className="w-3.5 h-3.5 text-brand-600" />
-                Sign-in
+                {t.team.signInSection}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

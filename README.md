@@ -99,6 +99,7 @@ sent to the browser, and the app has no in-app field for them.
 | `FIELDMANAGER_AI_API_KEY` | | API key for a hosted provider. Not used by Ollama. |
 | `FIELDMANAGER_AI_MODEL` | | Default model. For Ollama, a name from `ollama list`. |
 | `FIELDMANAGER_AI_BASE_URL` | `http://127.0.0.1:11434` | Ollama server address. Set it alongside a hosted provider to offer both. |
+| `FIELDMANAGER_TRUST_PROXY` | | Set to `1` behind a reverse proxy, so that the forwarded headers it sets are used. See [Security](#security). |
 | `PORT` | `3000` | Production port. Set it in the shell or in the systemd unit. |
 
 ### AI Assistant
@@ -138,6 +139,10 @@ variable is ignored, so it is safe to leave in a systemd unit.
 | Agronomist | Ziraat Mühendisi | Read and edit the workspace. |
 | Operator | Saha ve Ekipman Operatörü | Read and edit the workspace. |
 | Observer | Saha Gözlemcisi | Read only. The server rejects its changes. |
+
+Only administrators see the button that clears the activity log. The fields
+assigned to a person show who is responsible for them; they do not limit what
+that person can see or edit.
 
 People are managed in one directory, reachable from the team panel in the
 header and from the `/users` page. A person can be listed without a sign-in and
@@ -251,17 +256,20 @@ If clients connect directly and a firewall is enabled, allow the port with
 
 Passwords are stored as `scrypt` hashes with a per-password salt. Sessions use
 a random token in an `httpOnly`, `SameSite=Lax` cookie that is valid for 30
-days, and sign-in attempts are rate-limited. The app is designed for a trusted
+days, and changes requested by a page of another origin are refused. Sign-in
+attempts are limited per username, the other limits are per account. The app is designed for a trusted
 network and should not be exposed directly to the internet.
 
 - **Use HTTPS** whenever the app is reached from another machine. Without TLS,
   passwords cross the network in clear text. The session cookie is marked
-  `Secure` automatically for HTTPS requests, including requests through a proxy
-  that sets `X-Forwarded-Proto`.
-- **Put a reverse proxy in front.** Sign-in, write, weather and assistant
-  requests are rate-limited per client address, read from `X-Forwarded-For`.
-  The app does not overwrite a value sent by the client, so a proxy must set
-  `X-Forwarded-For` and `X-Forwarded-Proto` itself.
+  `Secure` automatically when the browser is on HTTPS.
+- **Declare your reverse proxy.** Set `FIELDMANAGER_TRUST_PROXY=1` when the app
+  is only reachable through a proxy, and have the proxy set `X-Forwarded-For`,
+  `X-Forwarded-Proto` and `X-Forwarded-Host`. The app then also limits sign-in
+  per client address (the last entry of `X-Forwarded-For`), so that somebody
+  guessing at a username does not lock its owner out for a few minutes. Leave it
+  unset when clients connect directly: they could write these headers
+  themselves.
 - **Prefer binding to loopback.** The simplest safe setup is to listen on
   `127.0.0.1` and connect over an SSH tunnel or a VPN. `next start` listens on
   every interface unless a host is given, and it ignores `HOSTNAME`:

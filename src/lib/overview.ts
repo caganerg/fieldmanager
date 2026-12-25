@@ -18,7 +18,7 @@ export interface Overview {
 }
 
 export function buildOverview(
-  fields: { id: string; coordinates: Parameters<typeof getPolygonArea>[0] }[],
+  fields: { id: string; name: string; coordinates: Parameters<typeof getPolygonArea>[0] }[],
   irrigationLogs: IrrigationLog[],
   protectionLogs: ProtectionLog[]
 ): Overview {
@@ -29,6 +29,6 @@ export function buildOverview(
     plannedTreatments: protectionLogs.filter(
       (log) => log.status === "planned" && ids.has(log.fieldId)
     ).length,
-    nextIrrigation: upcomingPlans(irrigationLogs.filter((log) => ids.has(log.fieldId)))[0],
+    nextIrrigation: upcomingPlans(irrigationLogs, fields)[0],
   };
 }

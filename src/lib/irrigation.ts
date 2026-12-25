@@ -169,19 +169,32 @@ export interface IrrigationPlan {
 }
 
 /**
- * The next watering for every field that has one, soonest first — including the
- * ones already overdue, which are exactly the rows worth seeing first.
+ * The next watering for every one of `fields` that has one, soonest first —
+ * including the ones already overdue, which are exactly the rows worth seeing
+ * first.
+ *
+ * Only for fields that are given: a record outlives its field, and the plan on
+ * it would be overdue forever with no way left to delete it. The name is the one
+ * the field has now.
  */
-export function upcomingPlans(logs: IrrigationLog[]): IrrigationPlan[] {
+export function upcomingPlans(
+  logs: IrrigationLog[],
+  fields: { id: string; name: string }[]
+): IrrigationPlan[] {
+  const names = new Map(fields.map((field) => [field.id, field.name]));
   const newestByField = new Map<string, IrrigationLog>();
   for (const log of logs) {
-    if (!log.fieldId) continue;
+    if (!names.has(log.fieldId)) continue;
     const current = newestByField.get(log.fieldId);
     if (!current || byNewestIrrigation(log, current) < 0) newestByField.set(log.fieldId, log);
   }
   return [...newestByField.values()]
     .filter((log) => log.nextDate !== "")
-    .map((log) => ({ fieldId: log.fieldId, fieldName: log.fieldName, date: log.nextDate }))
+    .map((log) => ({
+      fieldId: log.fieldId,
+      fieldName: names.get(log.fieldId) || log.fieldName,
+      date: log.nextDate,
+    }))
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 

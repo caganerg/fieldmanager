@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -163,4 +163,17 @@ test("going back to the server default keeps the effort", async () => {
     chosen: false,
     providers: ["ollama"],
   });
+});
+
+test("settings that cannot be read or stored are a plain 500, not a crash", async () => {
+  const cookie = await admin();
+  writeFileSync(path.join(directory, "fieldmanager.db"), "bu bir veritabanı değil, yalnızca metin");
+  const answers = [
+    await readSettings(request("/api/ai/settings", cookie)),
+    await writeSettings(request("/api/ai/settings", cookie, "PUT", { provider: null, effort: "low" })),
+  ];
+  for (const answer of answers) {
+    expect(answer.status).toBe(500);
+    expect((await answer.json()).error).not.toContain(directory);
+  }
 });

@@ -76,8 +76,7 @@ the weather proxy route is `src/app/api/weather/route.ts` and needs
 `OPENWEATHER_API_KEY` in `.env.local`.
 
 The weather route needs a session like every other route, checked before its
-rate limit: the OpenWeather quota is shared by the installation, and a guest
-who was counted could use up the limit of everybody behind the same address. Its
+rate limit: the OpenWeather quota is shared by the installation. Its
 answer is `no-store` for the same reason, so a proxy in front of the app cannot
 hand it to somebody who has not signed in.
 
@@ -189,7 +188,8 @@ form that is switched off — is the courtesy on top of it, so a control that
 forgets to ask `canEdit` is a dead button rather than a screen that lies. A new
 slice goes out through `settersFor` as well.
 
-The provider also keeps the undo stack, and it is a stack of whole documents
+The provider also keeps the undo stack (`src/lib/history.ts`, which holds the
+present state together with both stacks), and it is a stack of whole documents
 rather than one per list: deleting a field also writes the activity saying so,
 and a step that put the field back but left the log entry would be describing
 something that is on screen again. Because React batches the state updates one
@@ -313,7 +313,13 @@ change, and one belongs in `shared/` with its source and date if it is added.
 The side panel's form in `page.tsx` is a copy of the field, and other things
 change the field under it: a sowing record, an undo, another session.
 `formAfterChange` takes over what changed and leaves what somebody has typed;
-without it the next save in the panel puts the old values back.
+without it the next save in the panel puts the old values back. A selected field
+or group that is gone is deselected, and `GroupNameField` saves a name when the
+box is left rather than on every key, each of which was an undo step.
+
+A module dialog resets its form once per opening (`wasOpen`), never in an effect
+that depends on `fields`: the freshness check replaces `fields` whenever somebody
+else saves, and such an effect emptied the form being filled in.
 
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the
@@ -340,10 +346,26 @@ administrator password. Nothing from the store reaches a client except through
   No `node:crypto` in it.
 - `src/lib/server/session.ts` turns a request into an account:
   `requireAccount`, `requireEditor`, `requireAdmin`. Route handlers should use
-  those rather than reading the cookie themselves. What a route sends back
-  about a session or the workspace goes through `noStoreJson` there, so that a
-  proxy in front of the app cannot keep it and hand it to a visitor who has not
-  signed in.
+  those rather than reading the cookie themselves. What a route sends back,
+  errors included, goes through `noStoreJson` there, so that a proxy in front of
+  the app cannot keep it and hand it to a visitor who has not signed in. A
+  store's own error message names files, so it goes to the log and never into an
+  answer.
+- `requireAccount` also refuses a change asked for by a page of another origin
+  (`isCrossSite` in `src/lib/server/request.ts`), and the two routes without a
+  session, sign-in and sign-out, call `refuseCrossSite` themselves.
+  `SameSite=Lax` does not cover it, because every port of one machine is the
+  same site. `readJsonBody` takes `application/json` only, for the same reason.
+- A forwarded header is read through `request.ts` and nowhere else, and only
+  with `FIELDMANAGER_TRUST_PROXY`: Next fills in `x-forwarded-for` only when the
+  client sent none, so a route cannot tell a true one from an invented one.
+  Rate limits therefore count the account, and sign-in the username, with the
+  address beside it where one is known. Sign-in also passes a gate on how many
+  hashes run at once, because an invented username costs one too.
+- An assignment of fields is information, not a permission: every editor may
+  edit every field, and the screens say so. Enforcing it would need saves that
+  are not the whole document. Clearing the activity log is offered to
+  administrators only, and for the same reason that is a rule of the interface.
 - Passwords are `scrypt` with a per-password salt. Sessions are a random token
   in an `httpOnly` cookie, stored server-side as a SHA-256 hash so the file
   cannot be replayed.
@@ -383,7 +405,11 @@ A person may edit their own profile fields; role, field assignment, username and
 password are administrator-only, enforced in the route rather than in the form.
 
 `src/components/AuthProvider.tsx` owns the session on the client and is mounted
-in `layout.tsx`, above `FieldDataProvider`. `src/app/page.tsx` is the gate: the
+in `layout.tsx`, above `FieldDataProvider`. Whoever is signed in changes only
+through `showUser` there, which empties SWR's cache (`unload`) with it: the
+cache outlives a sign-out, and held an administrator's directory for the next
+person on the same computer. The dashboard is keyed by the account's id for the
+same reason: another tab can change who this one is signed in as. `src/app/page.tsx` is the gate: the
 dashboard and the data provider are only mounted for a signed-in browser, so
 `useFieldData` never runs for a guest.
 
@@ -437,7 +463,10 @@ the dialogs display, so the answer and the screen cannot disagree about what
 counts as low. What a topic leaves out is still counted for the model
 (`notShown`): without that it took what it was not shown for what is not there,
 and told a farmer that their sowing was not recorded. A topic that gains a
-section gains it in `SHOWN_KINDS` too. The caps at the top of the file are a token budget, not a
+section gains it in `SHOWN_KINDS` too. Every text in the document is put on one
+line before the prompt is built (`promptDocument`), and the records stand between
+`<records>` tags that the rules call data: a note is typed by anybody, and must
+not read as an instruction or as a section of its own. The caps at the top of the file are a token budget, not a
 formality: every line is billed on every turn of the conversation.
 
 `src/lib/server/ai-providers.ts` holds one adapter per vendor behind one
@@ -458,7 +487,10 @@ level), and the hosted ones raise the token cap with it, because thinking is
 counted against the same cap. A vendor that answers `400` to a request carrying
 an effort is asked once more without it, and the reply says so
 (`effortIgnored`), so a setting the model cannot use costs the setting rather
-than the answer. Do not widen that retry to other errors. A `503` is separate:
+than the answer. Do not widen that retry to other errors. OpenAI and Gemini get
+the higher cap at every effort, since their models think unasked, and a model
+that refuses the cap itself is asked once more without it (`withCap`), because
+its own limit is lower. A `503` is separate:
 the vendor is busy, and `requestJson` asks once more after a second, as the
 Anthropic SDK does. A `429` is not retried, because it can be the day's quota.
 

@@ -7,6 +7,7 @@ import {
   clearSessionCookie,
   destroyCurrentSession,
   noStoreJson,
+  refuseCrossSite,
   storeFailure,
 } from "@/lib/server/session";
 
@@ -32,6 +33,9 @@ export async function GET(request: NextRequest) {
 
 /** Signs out: the session record goes, and so does the cookie. */
 export async function DELETE(request: NextRequest) {
+  const refused = refuseCrossSite(request);
+  if (refused) return refused;
+
   // The cookie goes even if the record could not be removed; a browser holding
   // a token the server no longer honours is worse than a stale row.
   await destroyCurrentSession(request).catch((error) =>

@@ -19,12 +19,7 @@ import {
   resolveSelection,
 } from "@/lib/server/ai-providers";
 import { readStoredChoice } from "@/lib/server/ai-settings";
-import {
-  clientKey,
-  createRateLimiter,
-  readJsonBody,
-  tooManyRequests,
-} from "@/lib/server/rate-limit";
+import { createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
 import { noStoreJson, requireAccount } from "@/lib/server/session";
 
 /**
@@ -57,7 +52,7 @@ export async function POST(request: NextRequest) {
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
 
-  if (limiter.isLimited(clientKey(request))) {
+  if (limiter.isLimited(auth.account.id)) {
     return tooManyRequests("Çok fazla soru gönderildi. Lütfen biraz bekleyin.", 60);
   }
 
@@ -66,14 +61,14 @@ export async function POST(request: NextRequest) {
 
   const payload = (parsed.body || {}) as Record<string, unknown>;
   if (!isAssistantTopic(payload.topic)) {
-    return NextResponse.json({ error: "Bilinmeyen asistan konusu." }, { status: 400 });
+    return noStoreJson({ error: "Bilinmeyen asistan konusu." }, 400);
   }
 
   const messages = sanitizeMessages(payload.messages);
   if (!isSendable(messages)) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: `Bir soru yazın; en fazla ${MAX_QUESTION_CHARS} karakter olabilir.` },
-      { status: 400 }
+      400
     );
   }
 
@@ -83,16 +78,16 @@ export async function POST(request: NextRequest) {
     resolved = resolveSelection(backends, await readStoredChoice());
   } catch (error) {
     console.error("Assistant settings unreadable:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "Asistan ayarları okunamadı." }, { status: 500 });
+    return noStoreJson({ error: "Asistan ayarları okunamadı." }, 500);
   }
   if (!resolved) {
-    return NextResponse.json(
+    return noStoreJson(
       {
         error:
-          "The assistant is not configured on this server. Set FIELDMANAGER_AI_PROVIDER and FIELDMANAGER_AI_MODEL in .env.local, and FIELDMANAGER_AI_API_KEY for a hosted provider, or have an administrator choose a model.",
+          "Asistan bu sunucuda yapılandırılmamış. .env.local dosyasında FIELDMANAGER_AI_PROVIDER ve FIELDMANAGER_AI_MODEL değerlerini, barındırılan bir sağlayıcı için FIELDMANAGER_AI_API_KEY değerini de tanımlayın ya da bir yönetici model seçsin.",
         unconfigured: true,
       },
-      { status: 503 }
+      503
     );
   }
 
@@ -149,12 +144,12 @@ export async function POST(request: NextRequest) {
     if (error instanceof AiProviderError) {
       // Nobody is listening for a cancelled question's answer; this is for the log.
       if (error.status === CANCELLED_STATUS) return new NextResponse(null, { status: CANCELLED_STATUS });
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return noStoreJson({ error: error.message }, error.status);
     }
     // Anything else is ours — a missing data file, a bug in the prompt builder.
     // The detail goes to the log rather than the browser: it can quote the farm
     // records the prompt was built from.
     console.error("Assistant failure:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "Asistan yanıt veremedi." }, { status: 500 });
+    return noStoreJson({ error: "Asistan yanıt veremedi." }, 500);
   }
 }

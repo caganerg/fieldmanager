@@ -5,8 +5,10 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -27,6 +29,7 @@ import {
   type StoredField,
 } from "@/lib/field-data";
 import { createFreshnessCheck } from "@/lib/freshness";
+import { createHistory } from "@/lib/history";
 import { readError } from "@/lib/http";
 import { settersFor } from "@/lib/read-only";
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
@@ -209,18 +212,12 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   const [reloadedFromServer, setReloadedFromServer] = useState(false);
   const [loadToken, setLoadToken] = useState(0);
 
-  // Undo/redo over the whole document. The two stacks are state because the
-  // buttons in the header are drawn from whether they are empty; what is
-  // currently on screen is a ref, updated by the recording effect below, so
-  // taking a snapshot does not cause a render of its own.
-  const [history, setHistory] = useState<{ past: Snapshot[]; future: Snapshot[] }>({
-    past: [],
-    future: [],
-  });
-  const presentRef = useRef<Snapshot | null>(null);
-  // Set for the one commit that undo, redo or a retry nudge is about to cause,
-  // so that commit is not recorded as a step of its own.
-  const skipNextHistoryRef = useRef(false);
+  // Undo/redo over the whole document. `history` holds the stacks and what is
+  // on screen; the buttons in the header only need to know whether there is a
+  // step either way.
+  const [history] = useState(() => createHistory<Snapshot>(HISTORY_LIMIT));
+  const canUndo = useSyncExternalStore(history.subscribe, history.canUndo, () => false);
+  const canRedo = useSyncExternalStore(history.subscribe, history.canRedo, () => false);
 
   const revisionRef = useRef(0);
   const [saveQueue] = useState(() => createSaveQueue<Snapshot>({ delayMs: SAVE_DEBOUNCE_MS }));
@@ -242,11 +239,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     // What the server just handed over is the new starting point; the steps
     // before it describe a document this browser no longer holds. On the 409
     // path especially, undoing across the adoption would push the version this
-    // tab never saw back out, which is the overwrite adopting it avoided.
-    // Clearing `presentRef` is also what stops the commit below from being
-    // recorded — the effect has nothing to record a step against.
-    setHistory({ past: [], future: [] });
-    presentRef.current = null;
+    // tab never saw back out, which is the overwrite adopting it avoided. The
+    // commit below is then recorded as the starting point, not as a step.
+    history.reset();
     setFields(document.fields.map(toFieldPolygon));
     setGroups(document.groups);
     setSoilAnalyses(document.soilAnalyses);
@@ -259,7 +254,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
     setHarvestLogs(document.harvestLogs ?? []);
     setSowingLogs(document.sowingLogs ?? []);
     setActivities(document.activities);
-  }, []);
+  }, [history]);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,10 +320,13 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // Records a step for every commit that changed the document. React batches
   // the state updates one action makes, so an action lands here once however
   // many lists it touched — deleting a field and logging the deletion is a
-  // single step, which is what makes one undo put both back.
-  useEffect(() => {
+  // single step, which is what makes one undo put both back. The commit an undo
+  // causes is the present already and is not recorded. In a layout effect, so
+  // that no key press comes between a commit and its record: an undo there would
+  // be followed by the record of the state it had just left.
+  useLayoutEffect(() => {
     if (!ready) return;
-    const snapshot: Snapshot = {
+    history.record({
       fields,
       groups,
       soilAnalyses,
@@ -339,22 +337,10 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       sowingLogs,
       harvestLogs,
       activities,
-    };
-    const previous = presentRef.current;
-    presentRef.current = snapshot;
-    if (skipNextHistoryRef.current) {
-      skipNextHistoryRef.current = false;
-      return;
-    }
-    // No earlier state: this is the one the load itself installed.
-    if (!previous) return;
-    setHistory((current) => ({
-      past: [...current.past, previous].slice(-HISTORY_LIMIT),
-      // A new edit is a new branch; whatever had been undone is gone.
-      future: [],
-    }));
+    });
   }, [
     ready,
+    history,
     fields,
     groups,
     soilAnalyses,
@@ -384,28 +370,14 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // save effect then writes back like any other edit. A read-only account has
   // nothing to step: its edits would never reach the server anyway.
   const undo = useCallback(() => {
-    if (!canEdit) return;
-    const previous = history.past[history.past.length - 1];
-    const current = presentRef.current;
-    if (!previous || !current) return;
-    skipNextHistoryRef.current = true;
-    setHistory({
-      past: history.past.slice(0, -1),
-      future: [current, ...history.future].slice(0, HISTORY_LIMIT),
-    });
+    const previous = canEdit ? history.undo() : null;
+    if (!previous) return;
     applySnapshot(previous);
   }, [canEdit, history, applySnapshot]);
 
   const redo = useCallback(() => {
-    if (!canEdit) return;
-    const next = history.future[0];
-    const current = presentRef.current;
-    if (!next || !current) return;
-    skipNextHistoryRef.current = true;
-    setHistory({
-      past: [...history.past, current].slice(-HISTORY_LIMIT),
-      future: history.future.slice(1),
-    });
+    const next = canEdit ? history.redo() : null;
+    if (!next) return;
     applySnapshot(next);
   }, [canEdit, history, applySnapshot]);
 
@@ -652,8 +624,8 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
         canEdit,
         dismissReloadNotice,
         retry,
-        canUndo: history.past.length > 0,
-        canRedo: history.future.length > 0,
+        canUndo,
+        canRedo,
         undo,
         redo,
         fields,

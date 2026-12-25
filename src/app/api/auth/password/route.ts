@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 import { toSessionUser, validatePassword } from "@/lib/auth";
 import { changeOwnPassword, sessionTokenHash } from "@/lib/server/auth-store";
-import { readJsonBody } from "@/lib/server/rate-limit";
+import { createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
 import {
   noStoreJson,
   requireAccount,
@@ -14,6 +14,10 @@ export const dynamic = "force-dynamic";
 
 // Two passwords; the password rule stops at 200 characters.
 const MAX_BODY_BYTES = 16 * 1024;
+
+// The current password is asked for so that a borrowed browser cannot take the
+// account over, which only holds if it cannot be guessed at from there either.
+const attempts = createRateLimiter({ windowMs: 5 * 60_000, max: 10 });
 
 /**
  * Changes the signed-in account's own password. Resetting somebody else's is a
@@ -33,12 +37,13 @@ export async function POST(request: NextRequest) {
   const newPassword = typeof source?.newPassword === "string" ? source.newPassword : "";
 
   const invalid = validatePassword(newPassword);
-  if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+  if (invalid) return noStoreJson({ error: invalid }, 400);
   if (newPassword === currentPassword) {
-    return NextResponse.json(
-      { error: "Yeni parola mevcut paroladan farklı olmalıdır." },
-      { status: 400 }
-    );
+    return noStoreJson({ error: "Yeni parola mevcut paroladan farklı olmalıdır." }, 400);
+  }
+
+  if (attempts.isLimited(auth.account.id)) {
+    return tooManyRequests("Çok fazla parola denemesi. Birkaç dakika sonra yeniden deneyin.", 300);
   }
 
   const token = sessionTokenFromRequest(request);
@@ -50,8 +55,9 @@ export async function POST(request: NextRequest) {
       token ? sessionTokenHash(token) : null
     );
     if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: result.status });
+      return noStoreJson({ error: result.error }, result.status);
     }
+    attempts.clear(auth.account.id);
     return noStoreJson({ user: toSessionUser(result.value) });
   } catch (error) {
     return storeFailure(error);

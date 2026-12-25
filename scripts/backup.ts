@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { Database } from "bun:sqlite";
@@ -24,7 +24,10 @@ if (!destination) {
   process.exit(1);
 }
 
-mkdirSync(destination, { recursive: true });
+// Before anything is written: SQLite creates the copy itself, and a chmod
+// afterwards would leave the hashes readable for as long as the copy takes.
+process.umask(0o077);
+mkdirSync(destination, { recursive: true, mode: 0o700 });
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 
 for (const name of ["fieldmanager", "fieldmanager-auth"]) {
@@ -34,7 +37,11 @@ for (const name of ["fieldmanager", "fieldmanager-auth"]) {
     process.exit(1);
   }
   const target = path.resolve(destination, `${name}-${stamp}.db`);
-  new Database(source, { readonly: true }).run("VACUUM INTO ?", [target]);
-  chmodSync(target, 0o600);
+  const db = new Database(source, { readonly: true });
+  try {
+    db.run("VACUUM INTO ?", [target]);
+  } finally {
+    db.close();
+  }
   console.info(`Backed up ${source} to ${target}`);
 }
