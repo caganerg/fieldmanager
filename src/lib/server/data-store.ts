@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import type { Database } from "bun:sqlite";
+
 import {
   DATA_VERSION,
   missingSlices,
@@ -13,7 +15,7 @@ import { dataDir, openDatabase, type Migration } from "@/lib/server/sqlite";
  * Field data lives in a SQLite database on the machine the app is installed on.
  *
  * The client still reads and writes the document whole, so a save replaces every
- * slice inside one transaction. What the tables add is that the revision check
+ * slice that differs inside one transaction. What the tables add is that the revision check
  * and the write are one atomic step, and that a record is a row a future
  * per-record endpoint can touch on its own.
  *
@@ -228,12 +230,31 @@ const SLICES = [
 ] as const;
 
 /** The polygon is read and written whole, so it stays one value. */
-const JSON_PROPERTIES = new Set<string>(["coordinates"]);
+const JSON_PROPERTY = "coordinates";
 
 function columnName(property: string): string {
   // `waterM3` is `water_m3`, not `water_m_3`: only letters start a word.
   return property.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }
+
+/**
+ * The statements each slice is read and written with. A column is read back
+ * under its property's name, so a row is already the record it was written from.
+ */
+const TABLES = SLICES.map(({ key, table, properties }) => ({
+  key,
+  properties: properties as readonly string[],
+  select: `SELECT ${properties
+    .map((property) => `"${columnName(property)}" AS "${property}"`)
+    .join(", ")} FROM ${table} ORDER BY position`,
+  clear: `DELETE FROM ${table}`,
+  // Sanitising does not remove repeated ids, and a client bug that sends one
+  // should cost that repeat rather than refuse the whole farm's save.
+  insert: `INSERT INTO ${table} (position, ${properties
+    .map((property) => `"${columnName(property)}"`)
+    .join(", ")}) VALUES (?, ${properties.map(() => "?").join(", ")})
+    ON CONFLICT (id) DO NOTHING`,
+}));
 
 function database() {
   return openDatabase(FILE_NAME, MIGRATIONS);
@@ -241,21 +262,19 @@ function database() {
 
 type Row = Record<string, unknown>;
 
-function toRecord(row: Row, properties: readonly string[]): Record<string, unknown> {
-  const record: Record<string, unknown> = {};
-  for (const property of properties) {
-    const value = row[columnName(property)];
+function toRecord(row: Row): Row {
+  for (const property in row) {
     // A NULL is an optional that was empty, and those stay out of the JSON.
-    if (value === null) continue;
-    record[property] = JSON_PROPERTIES.has(property) ? JSON.parse(value as string) : value;
+    if (row[property] === null) delete row[property];
+    else if (property === JSON_PROPERTY) row[property] = JSON.parse(row[property] as string);
   }
-  return record;
+  return row;
 }
 
-function toParameter(record: Record<string, unknown>, property: string): string | number | null {
+function toParameter(record: Row, property: string): string | number | null {
   const value = record[property];
   if (value === undefined) return null;
-  return JSON_PROPERTIES.has(property) ? JSON.stringify(value) : (value as string | number);
+  return property === JSON_PROPERTY ? JSON.stringify(value) : (value as string | number);
 }
 
 function currentRevision(): number {
@@ -271,10 +290,9 @@ function readAll(): StoredDocument {
     .query("SELECT revision, updated_at FROM document WHERE id = 1")
     .get() as { revision: number; updated_at: string };
 
-  const document: Record<string, unknown> = { version: DATA_VERSION, revision, updatedAt };
-  for (const { key, table, properties } of SLICES) {
-    const rows = db.query(`SELECT * FROM ${table} ORDER BY position`).all() as Row[];
-    document[key] = rows.map((row) => toRecord(row, properties));
+  const document: Row = { version: DATA_VERSION, revision, updatedAt };
+  for (const { key, select } of TABLES) {
+    document[key] = (db.query(select).all() as Row[]).map(toRecord);
   }
   return document as unknown as StoredDocument;
 }
@@ -296,22 +314,46 @@ export async function readRevision(): Promise<number> {
   return currentRevision();
 }
 
-function replaceSlices(data: FieldData): void {
-  const db = database();
-  for (const { key, table, properties } of SLICES) {
-    db.run(`DELETE FROM ${table}`);
-    const columns = properties.map((property) => `"${columnName(property)}"`).join(", ");
-    const placeholders = properties.map(() => "?").join(", ");
-    // Sanitising does not remove repeated ids, and a client bug that sends one
-    // should cost that repeat rather than refuse the whole farm's save.
-    const insert = db.query(
-      `INSERT INTO ${table} (position, ${columns}) VALUES (?, ${placeholders})
-       ON CONFLICT (id) DO NOTHING`
-    );
+/** The fields by id and name alone, for a caller that only has to match one. */
+export async function readFieldNames(): Promise<{ id: string; name: string }[]> {
+  return database().query("SELECT id, name FROM fields ORDER BY position").all() as {
+    id: string;
+    name: string;
+  }[];
+}
+
+/**
+ * What the last save through a connection wrote, and the revision that made.
+ *
+ * A save carries the whole document, and one action changes one or two of its
+ * ten slices; the others are written again as they were. While nobody has written
+ * since, the tables hold exactly this, so a slice that equals it can be left
+ * alone. A first save, and one that follows somebody else's, finds nothing it can
+ * use and writes them all.
+ *
+ * The revision alone does not say that nobody has: a repair by hand need not
+ * move it, and a restored backup can arrive at the same number again.
+ * `data_version` moves with every commit of another connection, and not with
+ * this one's own.
+ */
+const written = new WeakMap<
+  Database,
+  { revision: number; dataVersion: number; data: FieldData }
+>();
+
+function dataVersion(db: Database): number {
+  return (db.query("PRAGMA data_version").get() as { data_version: number }).data_version;
+}
+
+function replaceSlices(db: Database, data: FieldData, stored: FieldData | undefined): void {
+  for (const { key, properties, clear, insert } of TABLES) {
+    if (stored && Bun.deepEquals(data[key], stored[key])) continue;
+    db.run(clear);
+    const statement = db.query(insert);
     (data[key] as object[]).forEach((record, position) => {
-      insert.run(
+      statement.run(
         position,
-        ...properties.map((property) => toParameter(record as Record<string, unknown>, property))
+        ...properties.map((property) => toParameter(record as Row, property))
       );
     });
   }
@@ -342,10 +384,10 @@ export async function writeSetting(key: string, value: unknown): Promise<void> {
   ).run(key, JSON.stringify(value));
 }
 
-export interface SaveResult {
-  ok: boolean;
-  document: StoredDocument;
-}
+export type SaveResult =
+  | { ok: true; revision: number }
+  /** Somebody else wrote first; this is what they left. */
+  | { ok: false; document: StoredDocument };
 
 /**
  * Thrown for a save that left a slice out. Its message reaches the screen, so
@@ -361,7 +403,8 @@ export class IncompleteDataError extends Error {
 /**
  * Replaces the stored data. `baseRevision` is the revision the caller read
  * before editing; if the database has moved on since, nothing is written and the
- * current document comes back so the caller can reconcile.
+ * current document comes back so the caller can reconcile. A save that is taken
+ * answers with the new revision alone: the caller already has what it sent.
  *
  * The data has to be the whole document. Every slice is replaced, so one that is
  * missing would be replaced with nothing; that is refused here, before anything
@@ -375,17 +418,28 @@ export async function saveData(data: unknown, baseRevision: number): Promise<Sav
   const db = database();
   // IMMEDIATE takes the write lock before the revision is read, so the check
   // cannot be overtaken by another writer.
-  return db
+  let version = 0;
+  const result = db
     .transaction((): SaveResult => {
       if (currentRevision() !== baseRevision) return { ok: false, document: readAll() };
 
-      replaceSlices(sanitized);
-      db.query(
-        "UPDATE document SET revision = revision + 1, updated_at = ? WHERE id = 1"
-      ).run(new Date().toISOString());
-      return { ok: true, document: readAll() };
+      version = dataVersion(db);
+      const last = written.get(db);
+      const untouched = last?.revision === baseRevision && last.dataVersion === version;
+      replaceSlices(db, sanitized, untouched ? last.data : undefined);
+      const revision = baseRevision + 1;
+      db.query("UPDATE document SET revision = ?, updated_at = ? WHERE id = 1").run(
+        revision,
+        new Date().toISOString()
+      );
+      return { ok: true, revision };
     })
     .immediate();
+  // Only once it is committed: a write that was rolled back is not what is stored.
+  if (result.ok) {
+    written.set(db, { revision: result.revision, dataVersion: version, data: sanitized });
+  }
+  return result;
 }
 
 /** Where the data is being kept, for start-up logging and error messages. */

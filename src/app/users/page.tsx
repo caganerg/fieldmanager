@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import useSWR from "swr";
 import {
   ArrowLeft,
   KeyRound,
@@ -16,24 +15,23 @@ import {
   Users,
 } from "lucide-react";
 
-import { useAuth } from "@/components/AuthProvider";
 import AccountDialog from "@/components/AccountDialog";
 import ChangePasswordDialog from "@/components/ChangePasswordDialog";
+import { useAuth } from "@/components/AuthProvider";
+import { Avatar, RoleBadge, YouBadge, personName } from "@/components/Person";
 import { Button } from "@/components/ui/button";
 import {
   ACCOUNT_ROLES,
   ROLE_ACCESS,
-  ROLE_BADGES,
-  ROLE_COLORS,
-  ROLE_SHORT_TITLES,
   ROLE_TITLES,
   hasAllFields,
-  initialsFor,
   type PublicAccount,
 } from "@/lib/auth";
+import { formatMoment } from "@/lib/format";
 import { t } from "@/lib/translations";
-import { useAccounts } from "@/lib/use-accounts";
+import { deleteAccount, refreshAccounts, useAccounts, useFieldNames } from "@/lib/use-accounts";
 import { useNotice } from "@/lib/use-notice";
+
 
 /**
  * The Users page: the same list of people as the panel on the map, with room to
@@ -44,46 +42,17 @@ import { useNotice } from "@/lib/use-notice";
  * shows up in the panel and the other way round.
  */
 
-function formatDate(value?: string): string {
-  if (!value) return t.neverSignedIn;
-  const parsed = Date.parse(value);
-  if (Number.isNaN(parsed)) return t.neverSignedIn;
-  return new Date(parsed).toLocaleDateString("tr-TR", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
-/**
- * Field names for the assignment checkboxes. The map's data provider is not
- * mounted on this page, so the list is read straight from the workspace
- * document — the same endpoint, minus the editing machinery.
- */
-function useFieldNames(enabled: boolean): { id: string; name: string }[] {
-  const { data } = useSWR<{ fields: { id: string; name: string }[] }>(
-    enabled ? "/api/data" : null,
-    async (url: string) => {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error(t.couldNotLoadFields);
-      return response.json();
-    },
-    { revalidateOnFocus: false }
-  );
-  return (data?.fields ?? []).map((field) => ({ id: field.id, name: field.name }));
-}
-
 export default function UsersPage() {
   const router = useRouter();
   const { user, status, ready, logout } = useAuth();
   const signedIn = status === "authenticated";
 
-  const { accounts, isLoading, error, refresh, deleteAccount } = useAccounts(signedIn);
-  const fields = useFieldNames(signedIn);
+  const { accounts, isLoading, isValidating, error } = useAccounts(signedIn);
 
   const [editing, setEditing] = useState<PublicAccount | null>(null);
   const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  const fields = useFieldNames(user !== null);
   const { message: notice, show: showNotice } = useNotice();
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -95,12 +64,8 @@ export default function UsersPage() {
     if (ready && status === "guest") router.replace("/login");
   }, [ready, status, router]);
 
-  const openAdd = () => {
-    setEditing(null);
-    setIsAccountDialogOpen(true);
-  };
-
-  const openEdit = (account: PublicAccount) => {
+  /** Null adds somebody new. */
+  const openForm = (account: PublicAccount | null) => {
     setEditing(account);
     setIsAccountDialogOpen(true);
   };
@@ -116,7 +81,7 @@ export default function UsersPage() {
     showNotice(t.team.personRemoved.replace("{name}", account.name));
   };
 
-  if (!ready || status === "guest") {
+  if (!user) {
     return (
       <div className="min-h-dvh flex items-center justify-center bg-zinc-100 dark:bg-zinc-950">
         <Loader2 className="w-5 h-5 animate-spin text-zinc-400" />
@@ -124,7 +89,7 @@ export default function UsersPage() {
     );
   }
 
-  const me = accounts.find((account) => account.id === user?.id);
+  const me = accounts.find((account) => account.id === user.id);
 
   return (
     <div className="min-h-dvh bg-zinc-100 dark:bg-zinc-950">
@@ -166,29 +131,17 @@ export default function UsersPage() {
         <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-sm ${
-                  user ? ROLE_COLORS[user.role] : ""
-                }`}
-              >
-                {initialsFor({ name: user?.name, username: user?.username })}
-              </div>
+              <Avatar person={user} size="md" />
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                  {user?.name || user?.username}
+                  {personName(user)}
                   <span className="ml-2 text-xs font-normal text-zinc-500 dark:text-zinc-400">
-                    {t.hasLoginLabel} @{user?.username}
+                    {t.hasLoginLabel} @{user.username}
                   </span>
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  {user && (
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[user.role]}`}
-                    >
-                      {ROLE_TITLES[user.role]}
-                    </span>
-                  )}
-                  {user?.mustChangePassword && (
+                  <RoleBadge role={user.role} label={ROLE_TITLES[user.role]} />
+                  {user.mustChangePassword && (
                     <span className="flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
                       <ShieldAlert className="w-3 h-3" />
                       {t.defaultPasswordBadge}
@@ -196,14 +149,14 @@ export default function UsersPage() {
                   )}
                 </div>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {ROLE_ACCESS[user?.role ?? "viewer"]}
+                  {ROLE_ACCESS[user.role]}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               {me && (
-                <Button size="lg" variant="outline" onClick={() => openEdit(me)}>
+                <Button size="lg" variant="outline" onClick={() => openForm(me)}>
                   <Pencil className="w-4 h-4" />
                   {t.editUserBtn}
                 </Button>
@@ -227,16 +180,16 @@ export default function UsersPage() {
               <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{t.accountsDesc}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={refresh} disabled={isLoading}>
-                {isLoading ? (
+              <Button variant="ghost" size="sm" onClick={refreshAccounts} disabled={isValidating}>
+                {isValidating ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <RotateCcw className="w-3.5 h-3.5" />
                 )}
-                Yenile
+                {t.team.refresh}
               </Button>
               {isAdmin && (
-                <Button size="sm" onClick={openAdd}>
+                <Button size="sm" onClick={() => openForm(null)}>
                   <Plus className="w-3.5 h-3.5" />
                   {t.addAccountBtn}
                 </Button>
@@ -258,33 +211,19 @@ export default function UsersPage() {
 
           <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {accounts.map((account) => {
-              const isMe = account.id === user?.id;
+              const isMe = account.id === user.id;
               return (
                 <li
                   key={account.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-6 py-4"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-sm ${
-                        ROLE_COLORS[account.role]
-                      }`}
-                    >
-                      {initialsFor(account)}
-                    </div>
+                    <Avatar person={account} size="sm" />
                     <div className="min-w-0 space-y-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                        {account.name || account.username}
-                        {isMe && (
-                          <span className="rounded bg-brand-100 px-1.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-900/60 dark:text-brand-300">
-                            Siz
-                          </span>
-                        )}
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[account.role]}`}
-                        >
-                          {ROLE_SHORT_TITLES[account.role]}
-                        </span>
+                        {personName(account)}
+                        {isMe && <YouBadge />}
+                        <RoleBadge role={account.role} />
                         {account.hasLogin ? (
                           <span className="flex items-center gap-1 text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
                             <KeyRound className="w-3 h-3" />@{account.username}
@@ -306,14 +245,14 @@ export default function UsersPage() {
                         {hasAllFields(account)
                           ? t.allFieldsAccess
                           : t.team.fieldCount.replace("{n}", String(account.assignedFieldIds.length))}
-                        {isAdmin && ` · ${t.lastSignIn}: ${formatDate(account.lastLoginAt)}`}
+                        {isAdmin && ` · ${t.lastSignIn}: ${formatMoment(account.lastLoginAt) || t.neverSignedIn}`}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1">
                     {(isAdmin || isMe) && (
-                      <Button variant="ghost" size="sm" onClick={() => openEdit(account)}>
+                      <Button variant="ghost" size="sm" onClick={() => openForm(account)}>
                         <Pencil className="w-3.5 h-3.5" />
                         {t.editUserBtn}
                       </Button>
@@ -348,11 +287,10 @@ export default function UsersPage() {
               >
                 <dt className="flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-100">
                   {ROLE_TITLES[role]}
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${ROLE_BADGES[role]}`}
-                  >
-                    {accounts.filter((account) => account.role === role).length}
-                  </span>
+                  <RoleBadge
+                    role={role}
+                    label={String(accounts.filter((account) => account.role === role).length)}
+                  />
                 </dt>
                 <dd className="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                   {ROLE_ACCESS[role]}

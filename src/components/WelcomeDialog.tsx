@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { Trees } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,41 +11,10 @@ import {
 } from "@/components/ui/dialog";
 import { t } from "@/lib/translations";
 
-/**
- * The greeting a browser gets once.
- *
- * It decides for itself whether to open, so the flag that says it has been
- * seen is written and read in one file rather than at the three points on the
- * dashboard that used to touch it. Like the theme, the flag describes this
- * browser and not the workspace, so it stays in localStorage.
- */
-
-const STORAGE_KEY = "fieldmanager-welcomed";
-
-export default function WelcomeDialog() {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (!localStorage.getItem(STORAGE_KEY)) setOpen(true);
-    } catch {
-      // A browser that refuses storage is greeted every time rather than never.
-      setOpen(true);
-    }
-  }, []);
-
-  const dismiss = () => {
-    setOpen(false);
-    try {
-      localStorage.setItem(STORAGE_KEY, "true");
-    } catch {
-      // Nothing to remember it with; it comes back on the next visit.
-    }
-  };
-
+/** The greeting a browser gets once; `welcome.ts` remembers that it has. */
+export default function WelcomeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) dismiss(); }}>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-brand-600">
@@ -71,7 +38,7 @@ export default function WelcomeDialog() {
           </p>
           <Button
             className="w-full mt-4 bg-primary hover:bg-primary/90 text-primary-foreground"
-            onClick={dismiss}
+            onClick={onClose}
           >
             {t.startBtn}
           </Button>

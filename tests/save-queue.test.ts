@@ -147,7 +147,7 @@ test("a slow connection no longer conflicts with itself, against the real store"
       revision
     );
     statuses.push(result.ok);
-    revision = result.document.revision;
+    revision = result.ok ? result.revision : result.document.revision;
     return result.ok ? "saved" : "adopted";
   });
 

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
 import AuthProvider from "@/components/AuthProvider";
@@ -10,11 +10,6 @@ import ThemeSync from "@/components/ThemeSync";
 const appSans = IBM_Plex_Sans({
   variable: "--font-app-sans",
   subsets: ["latin", "latin-ext"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
@@ -28,11 +23,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // The variables go here rather than on <body>: globals.css applies `font-sans`
+    // The variable goes here rather than on <body>: globals.css applies `font-sans`
     // to <html>, and a variable set further down the tree is not defined there.
     <html
       lang="tr"
-      className={`${appSans.variable} ${geistMono.variable}`}
+      className={appSans.variable}
       suppressHydrationWarning
     >
       <body className="antialiased" suppressHydrationWarning>

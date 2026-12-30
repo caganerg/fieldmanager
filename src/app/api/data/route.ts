@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import {
-  dataFileLocation,
   IncompleteDataError,
   readDocument,
   readRevision,
   saveData,
 } from "@/lib/server/data-store";
 import { createRateLimiter, readJsonBody, tooManyRequests } from "@/lib/server/rate-limit";
-import { noStoreJson, requireAccount, requireEditor } from "@/lib/server/session";
+import { dataFailure, noStoreJson, requireAccount, requireEditor } from "@/lib/server/session";
 
 // Reads and writes the file on every request, so it must never be prerendered
 // or cached.
@@ -26,12 +25,6 @@ export const dynamic = "force-dynamic";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const limiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 
-/** The detail, which names the file, is for the operator and goes to the log. */
-function failure(error: unknown, message: string) {
-  console.error(`Field data store failure (${dataFileLocation()}):`, error instanceof Error ? error.message : error);
-  return noStoreJson({ error: `${message} Ayrıntı sunucu günlüğünde.` }, 500);
-}
-
 export async function GET(request: NextRequest) {
   const auth = await requireAccount(request);
   if ("response" in auth) return auth.response;
@@ -48,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     return noStoreJson(await readDocument());
   } catch (error) {
-    return failure(error, "Kayıtlı veriler okunamadı.");
+    return dataFailure(error, "Kayıtlı veriler okunamadı.");
   }
 }
 
@@ -79,13 +72,14 @@ export async function PUT(request: NextRequest) {
       // can adopt it instead of overwriting work it never saw.
       return noStoreJson(result.document, 409);
     }
-    return noStoreJson(result.document);
+    // The revision and nothing else: the browser has the document it just sent.
+    return noStoreJson({ revision: result.revision });
   } catch (error) {
     // The request's fault, not the store's: a slice was left out, and writing
     // it would have erased that slice. Nothing was written.
     if (error instanceof IncompleteDataError) {
       return noStoreJson({ error: error.message }, 400);
     }
-    return failure(error, "Değişiklikler kaydedilemedi.");
+    return dataFailure(error, "Değişiklikler kaydedilemedi.");
   }
 }

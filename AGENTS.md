@@ -71,8 +71,8 @@ on 7.0.2 has been verified to pass. Do not set that option to `false`. Once
 ## Project shape
 
 Next.js 16 App Router with Turbopack, React 19, Tailwind CSS v4 and Leaflet
-(`react-leaflet` + `react-leaflet-draw`) for the map. Source lives in `src/`,
-the weather proxy route is `src/app/api/weather/route.ts` and needs
+(`react-leaflet`, and `leaflet-draw` driven directly) for the map. Source lives
+in `src/`, the weather proxy route is `src/app/api/weather/route.ts` and needs
 `OPENWEATHER_API_KEY` in `.env.local`.
 
 The weather route needs a session like every other route, checked before its
@@ -108,17 +108,18 @@ The interface is in Turkish, all of it, including what the server says: every
 visible string is in `src/lib/translations.ts`, the soil bands are in
 `shared/soil-parameters.json`, and route errors reach the screen as they are,
 read on the client through `readError` and `errorMessage` in `src/lib/http.ts`.
-Numbers and dates are written the Turkish way through `formatDecares`,
-`formatArea` and `formatDay` rather than by hand. The system prompt stays in
+Numbers and dates are written the Turkish way through `src/lib/format.ts` rather
+than by hand; its `Intl` formatters are made once, because making one costs more
+than using it. The system prompt stays in
 English because the model is its reader; the model answers in the language of
 the question.
 
 A new record starts on `todayIso()` from `src/lib/records.ts`, the local
 calendar day. `toISOString().slice(0, 10)` is the UTC day, which in Turkey is
 still yesterday until three in the morning, and three forms used to open on it.
-A form stays mounted once shown — a module dialog after its first opening, the
-harvest form in the side panel — so its day is set again when it opens, or, in
-the harvest form, follows today until somebody picks one.
+A module's form is mounted with each opening, so it starts on the day it is
+opened. The harvest form in the side panel stays mounted, and follows today until
+somebody picks a day (`useHarvestDay`).
 
 The look is meant to read as a survey record, not as a SaaS dashboard. There is
 one accent, the `brand` scale in `globals.css`, and the shade is decided there
@@ -127,17 +128,31 @@ tool buttons are neutral. Surfaces are separated by hairlines, so no gradients,
 no blur, and the shadow scale is deliberately flat. `FIELD_COLORS` in
 `map-constants.ts` are earth tones for the same reason.
 
-The module dialogs draw the parts they share from
-`src/components/RecordControls.tsx`: `SELECT_CLASS`, `FieldSelect`,
-`AskAssistantButton` and `RowDeleteButton`. A new module uses those rather than
-copying the class strings again. The short message shown after a change goes
-through `useNotice` in `src/lib/use-notice.ts`, which keeps one timer for the
-message on screen; a `setTimeout` per message cleared the next message early.
+`src/components/ModuleDialog.tsx` is the one window the six record modules
+(`*Module.tsx`) open in, and its `MODULES` table is where a module is added. A
+module is its body alone, mounted anew with each opening (`ModuleOpening.key`):
+its state starts from its props, and nothing has to reset it. Do not give one an
+effect that follows `fields`. The freshness check replaces them whenever somebody
+else saves, and such an effect emptied the form being filled in.
+
+What the modules share is in `src/components/RecordControls.tsx`: the inputs
+with their labels, `FieldSelect`, `AreaField`, `RecordForm`, the summary card,
+and `RecordList` with its rows, which draws fifty at a time. `useModuleField` is
+the field a module is on. A new module uses those rather than copying the class
+strings again. People are drawn from `src/components/Person.tsx` in the same
+way. The short message shown after a change goes through `useNotice` in
+`src/lib/use-notice.ts`, which keeps one timer for the message on screen; a
+`setTimeout` per message cleared the next message early.
 
 A field's chosen `color` is only the marker beside its name in the side panel.
 On the map a parcel is coloured by `harvestColor`, from how close its harvest
 is, and a chosen colour does not override that: the map stays readable as a
 harvest calendar.
+
+`ParcelDrawing` in `Map.tsx` drives `L.Draw.Polygon` itself, for as long as
+`isDrawingMode` is true. There is no toolbar: one used to be hidden, pressed from
+code, and stopped by an Escape sent to the whole document, which also closed
+whatever dialog was open.
 
 `MapFraming` in `Map.tsx` is what keeps the map on the land: it frames the
 fields when they arrive and when a group is picked, goes to a parcel when one is
@@ -153,10 +168,11 @@ decision first.
 ## Field data lives on the server
 
 Fields, groups, soil analyses, the sowing, irrigation, fertilization, crop
-protection and harvest records and the activity log are kept in a SQLite database on the host,
-`fieldmanager.db`, written through `src/app/api/data/route.ts` and
-`src/lib/server/data-store.ts`. `FIELDMANAGER_DATA_DIR` selects the directory and
-defaults to `./data`, which is gitignored.
+protection and harvest records and the activity log are kept in a SQLite
+database on the host, `fieldmanager.db`, written through
+`src/app/api/data/route.ts` and `src/lib/server/data-store.ts`.
+`FIELDMANAGER_DATA_DIR` selects the directory and defaults to `./data`, which is
+gitignored.
 
 `src/lib/server/sqlite.ts` opens both databases, through `bun:sqlite`: that is
 why the app needs the Bun runtime and not just Bun as a package manager, and why
@@ -165,14 +181,21 @@ stores. A step is SQL, or a function when it has to look first: versions up to
 1.0.0 set `user_version` to their own count whatever it was, so a step added
 since can be asked to run twice on a file that went back a version and forward
 again, and must leave what it already did alone. Opening a file no longer turns
-its version back. Calls are synchronous, so a transaction cannot be interleaved — which is
-also why slow work, `scrypt` above all, must happen before one starts, with the
-check repeated inside it. WAL mode means the `.db` alone is not the data:
-`bun run backup` is the only safe copy of a running app, and `cp` is not.
+its version back. Calls are synchronous, so a transaction cannot be interleaved
+— which is also why slow work, `scrypt` above all, must happen before one
+starts, with the check repeated inside it. WAL mode means the `.db` alone is not
+the data: `bun run backup` is the only safe copy of a running app, and `cp` is
+not.
 
 `src/components/FieldDataProvider.tsx` is the single client-side owner of that
-document: it loads once, hands the slices out through `useFieldData()`, and
-writes the whole thing back debounced. Components must not persist workspace
+document: it loads once, holds it as one state rather than one per slice, and
+writes the whole thing back debounced. It is read through three hooks, so that
+typing in a form does not redraw what only shows whether the farm is saved:
+`useFieldData()` for the slices and their setters, `useSyncStatus()` and
+`useDocumentHistory()`. `src/lib/workspace.ts` is the document's shape in the
+browser, with the way to and from the stored one; `src/lib/data-client.ts` is the
+requests. An action that touches several slices and the activity log belongs in
+`src/lib/use-farm-actions.ts`. Components must not persist workspace
 data to `localStorage` — browser storage is only for things that describe the
 browser (theme, pinned tools, the welcome flag, which member the session acts
 as).
@@ -250,8 +273,13 @@ cut as they arrive, before anything is dropped, and the soil, sowing, irrigation
 crop protection and harvest records are cut by `sanitizeData` after sanitising.
 Moving one from one to the other changes what is kept; add the fixture first.
 
-A save still replaces every slice, because the client still sends the document
-whole; the check and the replacement are one `BEGIN IMMEDIATE` transaction.
+A save still sends the document whole, and the check and the replacement are one
+`BEGIN IMMEDIATE` transaction. What is written is only the slices that changed:
+`data-store.ts` remembers the last document it committed and compares against it,
+and only while neither the revision nor SQLite's `data_version` has moved, so a
+second process, a repair by hand or a restored backup cannot make it skip a slice
+it should write. The
+answer to a save is the new `revision` alone; a `409` still carries the document.
 That is also why `saveData` refuses a document with a slice missing or not a
 list, and the route answers it with `400`: `sanitizeData` reads what it cannot
 use as empty, so such a save used to erase the slice it left out. Keep
@@ -310,16 +338,15 @@ The seed classes are the names on the label. Limits a regulation sets (isolation
 distances, previous-crop years, declaration dates) are not in the source; they
 change, and one belongs in `shared/` with its source and date if it is added.
 
-The side panel's form in `page.tsx` is a copy of the field, and other things
-change the field under it: a sowing record, an undo, another session.
-`formAfterChange` takes over what changed and leaves what somebody has typed;
-without it the next save in the panel puts the old values back. A selected field
-or group that is gone is deselected, and `GroupNameField` saves a name when the
-box is left rather than on every key, each of which was an undo step.
+The side panel's form (`FieldPanel.tsx`) is a copy of the field, and other
+things change the field under it: a sowing record, an undo, another session.
+`formAfterChange` in `src/lib/field-form.ts` takes over what changed and leaves
+what somebody has typed; without it the next save in the panel puts the old
+values back. A selected field or group that is gone is deselected, and
+`GroupNameField` saves a name when the box is left rather than on every key,
+each of which was an undo step.
 
-A module dialog resets its form once per opening (`wasOpen`), never in an effect
-that depends on `fields`: the freshness check replaces `fields` whenever somebody
-else saves, and such an effect emptied the form being filled in.
+
 
 `tests/store.test.ts` runs both stores against real databases, and it is the
 place for what `shared/fixtures` cannot reach: order, the revision check and the
@@ -362,6 +389,8 @@ administrator password. Nothing from the store reaches a client except through
   Rate limits therefore count the account, and sign-in the username, with the
   address beside it where one is known. Sign-in also passes a gate on how many
   hashes run at once, because an invented username costs one too.
+- `GET /api/fields` answers any session with the fields' ids and names, for the
+  Users page to assign. That page does not load the workspace.
 - An assignment of fields is information, not a permission: every editor may
   edit every field, and the screens say so. Enforcing it would need saves that
   are not the whole document. Clearing the activity log is offered to
@@ -394,9 +423,11 @@ said what somebody last typed. Do not add it back, and do not derive one from
 `lastLoginAt` either.
 
 `src/lib/use-accounts.ts` is the only client-side reader: one SWR cache behind
-`/api/accounts`, shared by the header panel (`UsersMenu`) and the `/users` page,
-with `AccountDialog` as the single add/edit form. Two components keeping their
-own copy of the list is exactly the split this replaced.
+`/api/accounts`, shared by the header panel (`UsersMenu`, `TeamPanel`) and the
+`/users` page, with `AccountDialog` as the single add/edit form. Somebody who
+edits their own profile changes the session's copy of it too, through
+`showProfile` in `AuthProvider`. Two components keeping their own copy of the
+list is exactly the split this replaced.
 
 Reading the list needs any session — a directory nobody can see is not a
 directory — so `GET /api/accounts` is not admin-only; `toPublicAccount(account,
@@ -409,19 +440,26 @@ in `layout.tsx`, above `FieldDataProvider`. Whoever is signed in changes only
 through `showUser` there, which empties SWR's cache (`unload`) with it: the
 cache outlives a sign-out, and held an administrator's directory for the next
 person on the same computer. The dashboard is keyed by the account's id for the
-same reason: another tab can change who this one is signed in as. `src/app/page.tsx` is the gate: the
-dashboard and the data provider are only mounted for a signed-in browser, so
-`useFieldData` never runs for a guest.
+same reason: another tab can change who this one is signed in as.
+`src/app/page.tsx` is the gate: `src/components/Dashboard.tsx`, with the data
+provider in it, is only mounted for a signed-in browser, so `useFieldData` never
+runs for a guest.
+
+That gate is the only place the code is split, and it is fetched with a plain
+`import()`. Both were measured. `next/dynamic` draws through Suspense, and React
+keeps a fallback up for 300 ms once it has shown: the map came 280 ms later, and
+every window waited as long on its first opening. Splitting the windows as well
+put copies of what they share into each part, and the total grew.
 
 ## The assistant
 
 There is one assistant, reachable from six places: the "Ask AI" tool in the
 header, and a button in each of the fertilization, soil, crop protection,
-harvest and sowing dialogs. They share
-one conversation, owned by `src/components/AssistantProvider.tsx` and drawn by
-`AssistantDialog`. Three chat surfaces with three histories is exactly the split
-this avoids — the entry points differ only in the *context* they attach to the
-next question (`topic` plus `fieldId`).
+harvest and sowing dialogs. They share one conversation, held by
+`src/lib/use-conversation.ts` in the one `AssistantDialog` that
+`src/components/AssistantProvider.tsx` mounts. Three chat surfaces with three
+histories is exactly the split this avoids — the entry points differ only in the
+*context* they attach to the next question (`topic` plus `fieldId`).
 
 `src/lib/ai.ts` is the isomorphic half, in the same sense as `field-data.ts` and
 `auth.ts`: no `node:fs`, no vendor SDK. It holds the message shape, the topics,
@@ -454,20 +492,20 @@ make, all three, since a yield alone cannot tell a whole parcel from a corner �
 beside its fertilisation, watering and latest analysis, which are what a change
 in yield is read against; a `fertilizer` one gets the last few harvests too,
 because the yield is what a dose is aimed at. A `sowing` one gets that field's
-sowings and harvests, and the average yield of each variety over the whole
-farm. A
-`general` one gets a register of the fields, with each one's last sowing and
-its latest and average yield in a clause, and the record counts, and none of the detail. Measurements are rendered with the band
-they fall in ("Organik Madde 1.4 % (Düşük)") using the same `rateMeasurement`
-the dialogs display, so the answer and the screen cannot disagree about what
-counts as low. What a topic leaves out is still counted for the model
-(`notShown`): without that it took what it was not shown for what is not there,
-and told a farmer that their sowing was not recorded. A topic that gains a
-section gains it in `SHOWN_KINDS` too. Every text in the document is put on one
-line before the prompt is built (`promptDocument`), and the records stand between
-`<records>` tags that the rules call data: a note is typed by anybody, and must
-not read as an instruction or as a section of its own. The caps at the top of the file are a token budget, not a
-formality: every line is billed on every turn of the conversation.
+sowings and harvests, and the average yield of each variety over the whole farm.
+A `general` one gets a register of the fields, with each one's last sowing and
+its latest and average yield in a clause, and the record counts, and none of the
+detail. Measurements are rendered with the band they fall in ("Organik Madde 1.4
+% (Düşük)") using the same `rateMeasurement` the dialogs display, so the answer
+and the screen cannot disagree about what counts as low. What a topic leaves out
+is still counted for the model (`notShown`): without that it took what it was
+not shown for what is not there, and told a farmer that their sowing was not
+recorded. A topic that gains a section gains it in `SHOWN_KINDS` too. Every text
+in the document is put on one line before the prompt is built
+(`promptDocument`), and the records stand between `<records>` tags that the
+rules call data: a note is typed by anybody, and must not read as an instruction
+or as a section of its own. The caps at the top of the file are a token budget,
+not a formality: every line is billed on every turn of the conversation.
 
 `src/lib/server/ai-providers.ts` holds one adapter per vendor behind one
 signature. Claude goes through the official `@anthropic-ai/sdk`; OpenAI, Gemini
@@ -501,35 +539,34 @@ reply as HTML.
 
 The assistant can propose a record, and only propose it. Told "we watered the
 north field yesterday", it answers with a draft, and the draft opens the
-irrigation, fertilisation, crop protection, harvest or sowing form filled in; the
-person checks it and presses save. Nothing the model says is written to the
+irrigation, fertilisation, crop protection, harvest or sowing form filled in;
+the person checks it and presses save. Nothing the model says is written to the
 document: a record is a measurement, and a wrong dose typed by a model would
 look like every right one. Do not add a path that saves a draft without the
 form. The model appends a fenced `record-draft` block per record rather than
 calling a tool, because a block in the text is the one shape all four adapters
-already carry; `parseRecordDrafts` in `src/lib/record-draft.ts` takes the
-blocks out of the reply and reads them, and a value the model did not give
-stays blank so the form's own default fills it — a guess would read as
-something the person said. A field is matched by id, or by a name exactly one
-field has, or not at all — and then the form opens with no field and asks
-(`draftFieldId`), rather than on the selected or the first one: that put a dose
-meant for one of two fields called "Bağ" on a third. The instructions go only into an editor's prompt and
-drafts only back to an editor, while the blocks are stripped for everybody, so
-a viewer never sees one as text. The day in the prompt is the browser's
-(`today` in the request), for the reason `todayIso` exists. A chosen draft
-goes through `pendingDraft` in `AssistantProvider` to `ToolsBar`, which opens
-the module and hands it the draft only once that dialog is the open one: a
-dialog mounted earlier would otherwise fill its form and then clear it as it
-opened.
+already carry; `parseRecordDrafts` in `src/lib/record-draft.ts` takes the blocks
+out of the reply and reads them, and a value the model did not give stays blank
+so the form's own default fills it — a guess would read as something the person
+said. A field is matched by id, or by a name exactly one field has, or not at
+all — and then the form opens with no field and asks (`draftFieldId`), rather
+than on the selected or the first one: that put a dose meant for one of two
+fields called "Bağ" on a third. The instructions go only into an editor's prompt
+and drafts only back to an editor, while the blocks are stripped for everybody,
+so a viewer never sees one as text. The day in the prompt is the browser's
+(`today` in the request), for the reason `todayIso` exists. A chosen draft goes
+through `chosenDraft` in `AssistantProvider` to `ToolsBar`, which opens the
+module with it: the draft is a prop of that one opening, and the form's first
+state is read from it (`draftOf`).
 
-A question can be stopped while it is being answered. `stop()` in
-`AssistantProvider` aborts the fetch and takes the question back out of the
-thread — left in, `sanitizeMessages` would merge it into the next one — and the
-dialog puts it back in the box. The route hands `request.signal` to the
-adapters, so the vendor call is cancelled too: measured on a CPU, Ollama's
-runner went from 537 % to idle within seconds of the browser letting go, where
-before it would have thought on for minutes for nobody. A cancelled call is a
-`499` and is never retried without the effort.
+A question can be stopped while it is being answered. `stop` in
+`use-conversation.ts` aborts the fetch, and a question left without an answer,
+stopped or failed, goes out of the thread and back into the box: left in,
+`sanitizeMessages` would merge it into the next one. The route hands
+`request.signal` to the adapters, so the vendor call is cancelled too: measured
+on a CPU, Ollama's runner went from 537 % to idle within seconds of the browser
+letting go, where before it would have thought on for minutes for nobody. A
+cancelled call is a `499` and is never retried without the effort.
 
 Ollama is the exception on purpose, and its adapter sets two things the others
 leave alone. `think: false` unless an effort was chosen, because measured on a

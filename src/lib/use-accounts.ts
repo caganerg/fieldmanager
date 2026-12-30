@@ -1,6 +1,6 @@
 "use client";
 
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 
 import { type AccountRole, type PublicAccount } from "@/lib/auth";
 import { readError } from "@/lib/http";
@@ -16,12 +16,48 @@ import { t } from "@/lib/translations";
  */
 
 const ENDPOINT = "/api/accounts";
+const FIELDS_ENDPOINT = "/api/fields";
 
-async function fetcher(url: string): Promise<PublicAccount[]> {
+const NOBODY: PublicAccount[] = [];
+
+async function fetchAccounts(url: string): Promise<PublicAccount[]> {
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error(await readError(response, t.couldNotLoadTeam));
-  const body = (await response.json()) as { accounts: PublicAccount[] };
-  return body.accounts;
+  return ((await response.json()) as { accounts: PublicAccount[] }).accounts;
+}
+
+export function useAccounts(enabled = true) {
+  const { data, error, isLoading, isValidating } = useSWR<PublicAccount[], Error>(
+    enabled ? ENDPOINT : null,
+    fetchAccounts,
+    { revalidateOnFocus: false }
+  );
+  return { accounts: data ?? NOBODY, isLoading, isValidating, error: error?.message ?? null };
+}
+
+export function refreshAccounts(): void {
+  void mutate(ENDPOINT);
+}
+
+export interface FieldName {
+  id: string;
+  name: string;
+}
+
+const NO_FIELDS: FieldName[] = [];
+
+async function fetchFieldNames(url: string): Promise<FieldName[]> {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response, t.couldNotLoadFields));
+  return ((await response.json()) as { fields: FieldName[] }).fields;
+}
+
+/** The fields to assign, for a page the workspace is not loaded on. */
+export function useFieldNames(enabled: boolean): FieldName[] {
+  const { data } = useSWR(enabled ? FIELDS_ENDPOINT : null, fetchFieldNames, {
+    revalidateOnFocus: false,
+  });
+  return data ?? NO_FIELDS;
 }
 
 export interface AccountInput {
@@ -36,47 +72,25 @@ export interface AccountInput {
 
 export type AccountResult = { ok: true; account?: PublicAccount } | { ok: false; error: string };
 
-export function useAccounts(enabled = true) {
-  const { data, error, isLoading, mutate } = useSWR<PublicAccount[]>(
-    enabled ? ENDPOINT : null,
-    fetcher,
-    { revalidateOnFocus: false }
-  );
-
-  const accounts = data ?? [];
-
-  async function send(url: string, method: string, payload?: unknown): Promise<AccountResult> {
-    try {
-      const response = await fetch(url, {
-        method,
-        ...(payload === undefined
-          ? {}
-          : {
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-            }),
-      });
-      if (!response.ok) {
-        return { ok: false, error: await readError(response, t.couldNotSave) };
-      }
-      const body = (await response.json().catch(() => null)) as
-        | { account?: PublicAccount }
-        | null;
-      await mutate();
-      return { ok: true, account: body?.account };
-    } catch {
-      return { ok: false, error: t.couldNotReachServer };
-    }
+async function send(url: string, method: string, payload?: unknown): Promise<AccountResult> {
+  try {
+    const response = await fetch(url, {
+      method,
+      ...(payload !== undefined && {
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    });
+    if (!response.ok) return { ok: false, error: await readError(response, t.couldNotSave) };
+    const body = (await response.json().catch(() => null)) as { account?: PublicAccount } | null;
+    await mutate(ENDPOINT);
+    return { ok: true, account: body?.account };
+  } catch {
+    return { ok: false, error: t.couldNotReachServer };
   }
-
-  return {
-    accounts,
-    isLoading,
-    error: error instanceof Error ? error.message : null,
-    refresh: () => mutate(),
-    createAccount: (input: AccountInput) => send(ENDPOINT, "POST", input),
-    updateAccount: (id: string, input: Partial<AccountInput>) =>
-      send(`${ENDPOINT}/${id}`, "PATCH", input),
-    deleteAccount: (id: string) => send(`${ENDPOINT}/${id}`, "DELETE"),
-  };
 }
+
+export const createAccount = (input: AccountInput) => send(ENDPOINT, "POST", input);
+export const updateAccount = (id: string, input: Partial<AccountInput>) =>
+  send(`${ENDPOINT}/${id}`, "PATCH", input);
+export const deleteAccount = (id: string) => send(`${ENDPOINT}/${id}`, "DELETE");

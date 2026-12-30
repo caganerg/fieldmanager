@@ -11,7 +11,8 @@ import {
   Square,
 } from "lucide-react";
 
-import { useAssistant } from "@/components/AssistantProvider";
+import type { AssistantContext } from "@/components/AssistantProvider";
+import { useAuth } from "@/components/AuthProvider";
 import AssistantModelPicker from "@/components/AssistantModelPicker";
 import {
   Dialog,
@@ -21,16 +22,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useFieldData } from "@/components/FieldDataProvider";
+import { formatDay, formatDecares, formatNumber, formatSeedKg, formatSeedRate, formatWater, formatWeight, formatYield } from "@/lib/format";
 import { MAX_QUESTION_CHARS, type AssistantTopic } from "@/lib/ai";
-import { formatDecares, formatWater, methodLabel as irrigationMethodLabel } from "@/lib/irrigation";
-import { cropWithVariety, formatWeight, formatYield } from "@/lib/harvest";
+import { methodLabel as irrigationMethodLabel } from "@/lib/irrigation";
+import { cropWithVariety } from "@/lib/harvest";
 import { methodLabel as protectionMethodLabel, statusLabel } from "@/lib/protection";
 import type { RecordDraft } from "@/lib/record-draft";
 import { parseReply } from "@/lib/reply-text";
-import { formatSeedKg, formatSeedRate, seedClassLabel } from "@/lib/sowing";
+import { seedClassLabel } from "@/lib/sowing";
 import { t } from "@/lib/translations";
-import { formatDay } from "@/lib/utils";
+import { useConversation } from "@/lib/use-conversation";
 
 const TOPIC_LABELS: Record<AssistantTopic, string> = {
   general: t.assistant.contextGeneral,
@@ -57,7 +58,7 @@ function describeDraft(draft: RecordDraft): string {
       break;
     case "fertilizer":
       if (draft.type) parts.push(draft.type);
-      if (draft.amountKgPerDa > 0) parts.push(`${draft.amountKgPerDa.toLocaleString("tr-TR")} kg/da`);
+      if (draft.amountKgPerDa > 0) parts.push(`${formatNumber(draft.amountKgPerDa, 3)} kg/da`);
       break;
     case "protection":
       if (draft.status) parts.push(statusLabel(draft.status));
@@ -149,55 +150,62 @@ function DraftCard({ draft, onOpen }: { draft: RecordDraft; onOpen: () => void }
 interface AssistantDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** What the next question is about. */
+  context: AssistantContext;
+  onOpenDraft: (draft: RecordDraft) => void;
 }
 
-export default function AssistantDialog({ open, onOpenChange }: AssistantDialogProps) {
+export default function AssistantDialog({
+  open,
+  onOpenChange,
+  context,
+  onOpenDraft,
+}: AssistantDialogProps) {
   const {
     messages,
-    context,
+    question,
+    setQuestion,
     pending,
     error,
-    unconfigured,
     answeredBy,
-    effortIgnored,
     ask,
     stop,
     reset,
-    openDraft,
-  } = useAssistant();
+    dismissError,
+  } = useConversation();
   // The server sends no drafts to a viewer; this keeps an account whose role
   // changed mid-conversation from being offered a form it cannot save.
-  const { canEdit } = useFieldData();
+  const { user } = useAuth();
 
-  const [question, setQuestion] = useState("");
+  // What went wrong was about the last question, not about the next opening's.
+  const [seenContext, setSeenContext] = useState(context);
+  if (context !== seenContext) {
+    setSeenContext(context);
+    dismissError();
+  }
+
   const threadRef = useRef<HTMLDivElement>(null);
 
   // Follow the conversation down as it grows, including while an answer is
-  // still on its way — the pending row is the thing worth keeping in view.
+  // still on its way — the pending row is the thing worth keeping in view. The
+  // window's content is made anew with each opening, which starts at the top.
   useEffect(() => {
     const thread = threadRef.current;
     if (thread) thread.scrollTop = thread.scrollHeight;
-  }, [messages, pending]);
+  }, [messages, pending, open]);
 
-  // The stopped question comes back to the box, unless something new has
-  // been typed there meanwhile.
-  //
   // `preventDefault` is not a formality. Stopping turns this button back into
   // the send button within the same click, and the browser applies a click's
   // default action after the handlers have run — to a button that is by then
   // `type="submit"`, which sent the question straight back out.
   const handleStop = (event: React.MouseEvent) => {
     event.preventDefault();
-    const stopped = stop();
-    if (stopped) setQuestion((current) => (current.trim() === "" ? stopped : current));
+    stop();
   };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const trimmed = question.trim();
-    if (trimmed === "" || pending) return;
-    ask(trimmed);
-    setQuestion("");
+    void ask(context.topic, context.fieldId);
   };
 
   // Enter sends, Shift+Enter breaks the line: this is a chat box, and a
@@ -221,9 +229,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
         </DialogHeader>
 
         <div className="space-y-3 py-2">
-          {/* Mounted only while the dialog is open, so the settings are read
-              when somebody is about to ask rather than on every page. */}
-          {open && <AssistantModelPicker />}
+          <AssistantModelPicker />
 
           {/* What the next question will be answered against. */}
           <div className="flex items-center justify-between gap-2">
@@ -272,10 +278,10 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
                   }`}
                 >
                   {message.role === "assistant" ? <Reply text={message.content} /> : message.content}
-                  {canEdit && message.drafts && message.drafts.length > 0 && (
+                  {user?.canEdit && message.drafts && message.drafts.length > 0 && (
                     <div className="mt-2 space-y-1.5 whitespace-normal">
                       {message.drafts.map((draft, draftIndex) => (
-                        <DraftCard key={draftIndex} draft={draft} onOpen={() => openDraft(draft)} />
+                        <DraftCard key={draftIndex} draft={draft} onOpen={() => onOpenDraft(draft)} />
                       ))}
                     </div>
                   )}
@@ -297,7 +303,7 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
             <div className="flex items-start gap-2 p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/60">
               <AlertTriangle className="w-3.5 h-3.5 text-rose-500 mt-0.5 shrink-0" />
               <p className="text-[11px] text-rose-700 dark:text-rose-300">
-                {unconfigured ? t.assistant.unconfigured : error}
+                {error}
               </p>
             </div>
           )}
@@ -341,9 +347,9 @@ export default function AssistantDialog({ open, onOpenChange }: AssistantDialogP
             </div>
 
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-              {answeredBy
-                ? `${t.assistant.answeredBy.replace("{model}", answeredBy)}${
-                    effortIgnored ? ` (${t.assistant.effortIgnored})` : ""
+              {answeredBy?.model
+                ? `${t.assistant.answeredBy.replace("{model}", answeredBy.model)}${
+                    answeredBy.effortIgnored ? ` (${t.assistant.effortIgnored})` : ""
                   } · ${t.assistant.disclaimer}`
                 : t.assistant.disclaimer}
             </p>

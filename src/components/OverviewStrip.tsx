@@ -1,16 +1,10 @@
 "use client";
 
 import { useFieldData } from "@/components/FieldDataProvider";
-import { type FieldPolygon } from "@/components/Map";
-import { formatDecares } from "@/lib/irrigation";
+import type { FieldPolygon } from "@/lib/workspace";
+import { formatDayAndMonth, formatDecares } from "@/lib/format";
 import { buildOverview } from "@/lib/overview";
 import { t } from "@/lib/translations";
-
-const dayFormat = new Intl.DateTimeFormat("tr-TR", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-});
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
@@ -35,7 +29,7 @@ export default function OverviewStrip({ fields }: { fields: FieldPolygon[] }) {
       <Figure label={t.overview.plannedTreatments} value={String(overview.plannedTreatments)} />
       <Figure
         label={t.overview.nextIrrigation}
-        value={next ? `${dayFormat.format(new Date(next.date))} · ${next.fieldName}` : t.overview.none}
+        value={next ? `${formatDayAndMonth(next.date)} · ${next.fieldName}` : t.overview.none}
       />
     </div>
   );

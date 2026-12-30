@@ -106,25 +106,6 @@ export function dueBadgeClass(level: DueLevel): string {
   }
 }
 
-// The rest of the app already prints areas with Turkish digit grouping; these
-// keep the module reading the same way.
-const LOCALE = "tr-TR";
-
-export function formatArea(sqm: number): string {
-  return `${Math.round(sqm).toLocaleString(LOCALE)} m²`;
-}
-
-export function formatDecares(sqm: number): string {
-  return `${(sqm / 1000).toLocaleString(LOCALE, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} ${t.irrigation.decareShort}`;
-}
-
-export function formatWater(m3: number): string {
-  return `${m3.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} m³`;
-}
-
 /**
  * Millimetres of water put on the watered area — a cubic metre spread over a
  * square metre is a metre deep, so m³ × 1000 ÷ m² is millimetres. It is the

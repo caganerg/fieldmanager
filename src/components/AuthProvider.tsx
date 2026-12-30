@@ -11,7 +11,7 @@ import {
 } from "react";
 import { unload } from "swr";
 
-import { type SessionUser } from "@/lib/auth";
+import { type PublicAccount, type SessionUser } from "@/lib/auth";
 import { readError } from "@/lib/http";
 import { t } from "@/lib/translations";
 
@@ -44,6 +44,8 @@ interface AuthContextValue {
     currentPassword: string,
     newPassword: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  /** The signed-in person changed their own profile; the session shows it. */
+  showProfile: (account: PublicAccount) => void;
   /** Re-reads the session; used after a 401 from another endpoint. */
   refresh: () => Promise<void>;
 }
@@ -122,6 +124,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [identity]);
 
+  // The profile and nothing else: what the session may do is the session's to say.
+  const showProfile = useCallback(({ id, name, email, phone }: PublicAccount) => {
+    setUser((prev) => (prev?.id === id ? { ...prev, name, email, phone } : prev));
+  }, []);
+
   const applySession = useCallback((answer: SessionAnswer) => {
     showUser(answer.user);
     setError(answer.error);
@@ -195,7 +202,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ status, user, ready, error, login, logout, changePassword, refresh }}
+      value={{ status, user, ready, error, login, logout, changePassword, showProfile, refresh }}
     >
       {children}
     </AuthContext.Provider>

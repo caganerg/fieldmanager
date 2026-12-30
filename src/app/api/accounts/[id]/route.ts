@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 
 import {
-  ALL_FIELDS,
   isAccountRole,
   normalizeUsername,
+  readAssignedFields,
   validatePassword,
   validateUsername,
   type AccountRole,
@@ -22,8 +22,8 @@ type Context = { params: Promise<{ id: string }> };
 /**
  * Editing a person.
  *
- * Anybody signed in may keep their own profile up to date — name, email, phone,
- * whether they are out in a field today. Everything that decides what somebody
+ * Anybody signed in may keep their own profile up to date — name, email and
+ * phone. Everything that decides what somebody
  * may do — the role, the field assignment, the login itself — is an
  * administrator's to change, including on their own record.
  */
@@ -78,9 +78,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   }
 
   if (source?.assignedFieldIds !== undefined) {
-    update.assignedFieldIds = Array.isArray(source.assignedFieldIds)
-      ? source.assignedFieldIds.filter((value): value is string => typeof value === "string")
-      : [ALL_FIELDS];
+    update.assignedFieldIds = readAssignedFields(source.assignedFieldIds);
   }
 
   if (source?.username !== undefined) {

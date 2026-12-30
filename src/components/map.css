@@ -11,11 +11,6 @@
 @import "leaflet/dist/leaflet.css";
 @import "leaflet-draw/dist/leaflet.draw.css";
 
-/* Hide default leaflet draw toolbar since we handle it via code */
-.leaflet-draw {
-  display: none !important;
-}
-
 /* Leaflet zoom controls — must be outside @layer base for specificity */
 .leaflet-container {
   z-index: 0;

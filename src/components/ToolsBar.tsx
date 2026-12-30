@@ -1,44 +1,35 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
-import dynamic from "next/dynamic";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
-  MessageSquareText,
-  LayoutGrid,
+  Activity,
+  Bug,
+  ChevronDown,
+  ChevronRight,
+  CloudRain,
   Droplets,
   FlaskConical,
-  Bug,
-  Activity,
-  TrendingUp,
-  Sprout,
-  CloudRain,
-  ChevronDown,
-  X,
-  Layers,
-  ChevronRight,
   GripVertical,
+  Layers,
+  LayoutGrid,
+  MessageSquareText,
   Pin,
-  PinOff
+  PinOff,
+  Sprout,
+  TrendingUp,
+  X,
 } from "lucide-react";
-import { t } from "@/lib/translations";
-import { type FieldPolygon } from "@/components/Map";
-import { DEFAULT_CENTER } from "@/lib/map-constants";
-import { getPolygonCenter } from "@/lib/geo";
+
+import WeatherDashboard from "@/components/WeatherDashboard";
 import { useAssistant } from "@/components/AssistantProvider";
-import type { DraftKind } from "@/lib/record-draft";
+import ModuleDialog, { DRAFT_MODULES, isModuleId, type ModuleOpening } from "@/components/ModuleDialog";
+import { getPolygonCenter } from "@/lib/geo";
+import { DEFAULT_CENTER } from "@/lib/map-constants";
+import type { RecordDraft } from "@/lib/record-draft";
+import { t } from "@/lib/translations";
+import { usePinnedTools } from "@/lib/use-pinned-tools";
+import type { FieldPolygon } from "@/lib/workspace";
 
-// The weather panel and the six module dialogs are the bulk of what this
-// header pulls in, and none of them is on screen when the page loads. Split out,
-// each arrives the first time somebody opens it.
-const WeatherDashboard = dynamic(() => import("@/components/WeatherDashboard"));
-const IrrigationDialog = dynamic(() => import("@/components/IrrigationDialog"));
-const ProtectionDialog = dynamic(() => import("@/components/ProtectionDialog"));
-const FertilizerDialog = dynamic(() => import("@/components/FertilizerDialog"));
-const SoilAnalysisDialog = dynamic(() => import("@/components/SoilAnalysisDialog"));
-const HarvestDialog = dynamic(() => import("@/components/HarvestDialog"));
-const SowingDialog = dynamic(() => import("@/components/SowingDialog"));
-
-const PINNED_STORAGE_KEY = "fieldmanager-pinned-tools";
 
 // Payload type for tool drags. Checking for it in dragover lets the panel
 // ignore unrelated drags (files, selected text, the sidebar's field rows)
@@ -58,7 +49,6 @@ const TOOL_ITEMS = [
     short: t.weatherTitle,
     desc: t.featureWeatherDesc,
     icon: CloudRain,
-    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
   },
   {
     id: "sowing",
@@ -66,7 +56,6 @@ const TOOL_ITEMS = [
     short: t.featureSowingShort,
     desc: t.featureSowingDesc,
     icon: Sprout,
-    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
     id: "irrigation",
@@ -74,7 +63,6 @@ const TOOL_ITEMS = [
     short: t.featureIrrigationShort,
     desc: t.featureIrrigationDesc,
     icon: Droplets,
-    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
     id: "fertilizer",
@@ -82,7 +70,6 @@ const TOOL_ITEMS = [
     short: t.featureFertilizerShort,
     desc: t.featureFertilizerDesc,
     icon: FlaskConical,
-    color: "text-amber-500 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/80 hover:border-amber-400",
   },
   {
     id: "pesticide",
@@ -90,7 +77,6 @@ const TOOL_ITEMS = [
     short: t.featurePesticideShort,
     desc: t.featurePesticideDesc,
     icon: Bug,
-    color: "text-rose-500 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/80 hover:border-rose-400",
   },
   {
     id: "soil",
@@ -98,7 +84,6 @@ const TOOL_ITEMS = [
     short: t.featureSoilAnalysisShort,
     desc: t.featureSoilAnalysisDesc,
     icon: Activity,
-    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
   {
     id: "assistant",
@@ -106,7 +91,6 @@ const TOOL_ITEMS = [
     short: t.featureAssistantShort,
     desc: t.featureAssistantDesc,
     icon: MessageSquareText,
-    color: "text-zinc-500 bg-zinc-50 dark:bg-zinc-950/50 border-zinc-200 dark:border-zinc-800/80 hover:border-zinc-400",
   },
   {
     id: "yield",
@@ -114,127 +98,96 @@ const TOOL_ITEMS = [
     short: t.featureYieldShort,
     desc: t.featureYieldDesc,
     icon: TrendingUp,
-    color: "text-brand-500 bg-brand-50 dark:bg-brand-950/50 border-brand-200 dark:border-brand-800/80 hover:border-brand-400",
   },
 ] as const;
 
 type ToolItem = (typeof TOOL_ITEMS)[number];
 
-const TOOL_IDS = new Set<string>(TOOL_ITEMS.map((item) => item.id));
+const TOOLS = new Map<string, ToolItem>(TOOL_ITEMS.map((item) => [item.id, item]));
+const TOOL_IDS: ReadonlySet<string> = new Set(TOOLS.keys());
 
-// The module dialogs, by tool id, in the order they are mounted. Weather and
-// the assistant are the two tools without one: the first is a popover here, the
-// second belongs to AssistantProvider. "pesticide" and "yield" are older than
-// the dialogs' names; they are what stored pinned layouts hold, and an unknown
-// id is dropped from those.
-const MODULE_DIALOGS = [
-  ["irrigation", IrrigationDialog],
-  ["fertilizer", FertilizerDialog],
-  ["pesticide", ProtectionDialog],
-  ["soil", SoilAnalysisDialog],
-  ["yield", HarvestDialog],
-  ["sowing", SowingDialog],
-] as const;
-
-// Which dialog opens a draft the assistant proposed.
-const DRAFT_DIALOGS: Record<DraftKind, (typeof MODULE_DIALOGS)[number][0]> = {
-  irrigation: "irrigation",
-  fertilizer: "fertilizer",
-  protection: "pesticide",
-  harvest: "yield",
-  sowing: "sowing",
-};
-
-// A stored layout can outlive the tool list it was written for. Drop ids that
-// no longer exist and collapse duplicates, which would otherwise render two
-// buttons sharing a React key.
-function sanitizePinned(value: unknown): string[] {
-  if (!Array.isArray(value)) return DEFAULT_PINNED;
-  const result: string[] = [];
-  for (const id of value) {
-    if (typeof id === "string" && TOOL_IDS.has(id) && !result.includes(id)) {
-      result.push(id);
-    }
-  }
-  return result;
-}
-
-interface ToolsBarProps {
-  fields: FieldPolygon[];
-  selectedFieldId: string | null;
-}
-
-export default function ToolsBar({
-  fields,
-  selectedFieldId,
-}: ToolsBarProps) {
-  // The Tools folder and the weather popover are both header popovers anchored a
-  // few pixels apart. They used to be independent booleans, so both could be up
-  // at once and overlap each other; one slot makes them mutually exclusive.
-  const [openPanel, setOpenPanel] = useState<"tools" | "weather" | null>(null);
-  const [activeModal, setActiveModal] = useState<string | null>(null);
-  // Which module dialogs have been opened at least once. `next/dynamic` fetches
-  // a component the moment it is first rendered, so mounting all six at
-  // `open={false}` — as this did before they were split out — would pull them in
-  // on page load and the split would buy nothing. Once opened, a dialog stays
-  // mounted, so closing it still animates and its form is where it was left.
-  const [openedModals, setOpenedModals] = useState<string[]>([]);
-  const { openAssistant, pendingDraft, clearDraft } = useAssistant();
-
-  // A draft chosen in the assistant opens its module's form. The dialog is
-  // handed the draft, fills its form from it and calls `clearDraft`; until then
-  // it stays pending, which is what lets a dialog not yet loaded take it once
-  // it arrives.
-  useEffect(() => {
-    if (!pendingDraft) return;
-    const id = DRAFT_DIALOGS[pendingDraft.kind];
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOpenPanel(null);
-    setOpenedModals((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setActiveModal(id);
-  }, [pendingDraft]);
-  const isOpen = openPanel === "tools";
-  const isWeatherOpen = openPanel === "weather";
-
-  // Ids currently pinned to the header panel, in the order they appear there.
-  // Starts at the default so the server and the first client render agree; the
-  // stored layout is applied after mount.
-  const [pinnedIds, setPinnedIds] = useState<string[]>(DEFAULT_PINNED);
-  const [pinnedLoaded, setPinnedLoaded] = useState(false);
+/**
+ * One drag at a time, between the strip and the folder.
+ *
+ * `getData` cannot be read during `dragover`, hence the custom type in `types`;
+ * `draggingId` covers the browsers that hide custom types until the drop.
+ */
+function useToolDrag() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  // Index in the pinned strip that the dragged tool would land on, so the strip
-  // can show where the drop will put it.
+  // The slot in the strip the dragged tool would land in.
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
+  const end = () => {
+    setDraggingId(null);
+    setDropIndex(null);
+  };
+  const isToolDrag = (event: DragEvent) =>
+    draggingId !== null || event.dataTransfer.types.includes(DRAG_MIME);
+
+  return {
+    draggingId,
+    dropIndex,
+    setDropIndex,
+    /** For the element that is dragged. */
+    source: (id: string) => ({
+      draggable: true,
+      onDragStart: (event: DragEvent) => {
+        event.dataTransfer.setData(DRAG_MIME, id);
+        event.dataTransfer.setData("text/plain", id);
+        event.dataTransfer.effectAllowed = "move";
+        setDraggingId(id);
+      },
+      onDragEnd: end,
+    }),
+    /** Takes a `dragover` if it carries a tool, and says whether it did. */
+    allow: (event: DragEvent) => {
+      if (!isToolDrag(event)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+      return true;
+    },
+    /** Ends the drag on a drop, and returns the tool it carried. */
+    take: (event: DragEvent): string | null => {
+      if (!isToolDrag(event)) return null;
+      event.preventDefault();
+      event.stopPropagation();
+      const id = event.dataTransfer.getData(DRAG_MIME) || draggingId || "";
+      end();
+      return TOOL_IDS.has(id) ? id : null;
+    },
+  };
+}
+
+type ToolDrag = ReturnType<typeof useToolDrag>;
+
+export default function ToolsBar({ selectedField }: { selectedField: FieldPolygon | undefined }) {
+  // The Tools folder and the weather popover are both anchored to the header a
+  // few pixels apart; one slot is what keeps them from being open together.
+  const [openPanel, setOpenPanel] = useState<"tools" | "weather" | null>(null);
+  const [opening, setOpening] = useState<ModuleOpening | null>(null);
+  const [moduleOpen, setModuleOpen] = useState(false);
+  const { openAssistant, chosenDraft } = useAssistant();
+  const { pinned, pin, unpin } = usePinnedTools(TOOL_IDS, DEFAULT_PINNED);
+  const drag = useToolDrag();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(PINNED_STORAGE_KEY);
-      if (saved) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setPinnedIds(sanitizePinned(JSON.parse(saved)));
-      }
-    } catch (e) {
-      console.error("Error reading pinned tools:", e);
-    }
-    setPinnedLoaded(true);
-  }, []);
+  const openModule = (id: ModuleOpening["id"], draft: RecordDraft | null) => {
+    setOpenPanel(null);
+    setOpening((last) => ({ key: (last?.key ?? 0) + 1, id, draft }));
+    setModuleOpen(true);
+  };
 
-  useEffect(() => {
-    // Don't write the default over a stored layout before it has been read.
-    if (!pinnedLoaded) return;
-    try {
-      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(pinnedIds));
-    } catch (e) {
-      console.error("Error saving pinned tools:", e);
-    }
-  }, [pinnedIds, pinnedLoaded]);
+  // A draft chosen in the assistant opens its module's form with it, over
+  // whatever that module, or another, was open on.
+  const [seenDraft, setSeenDraft] = useState(chosenDraft);
+  if (chosenDraft !== seenDraft) {
+    setSeenDraft(chosenDraft);
+    if (chosenDraft) openModule(DRAFT_MODULES[chosenDraft.draft.kind], chosenDraft.draft);
+  }
 
   // One handler for whichever popover is up. Both live inside `rootRef`, so a
-  // click anywhere else — including on the other trigger — dismisses it. The
-  // old pair of handlers treated the Tools folder as "inside" the weather
-  // popover, which is why clicking Tools left the weather panel hanging open.
+  // press anywhere else dismisses it.
   useEffect(() => {
     if (openPanel === null) return;
 
@@ -253,365 +206,354 @@ export default function ToolsBar({
     };
   }, [openPanel]);
 
-  const pinnedItems = pinnedIds
-    .map((id) => TOOL_ITEMS.find((item) => item.id === id))
-    .filter((item): item is ToolItem => Boolean(item));
-  const menuItems = TOOL_ITEMS.filter((item) => !pinnedIds.includes(item.id));
+  const togglePanel = (panel: "tools" | "weather") =>
+    setOpenPanel((open) => (open === panel ? null : panel));
 
-  const handleToolClick = (id: string) => {
+  const openTool = (id: string) => {
     if (id === "weather") {
-      setOpenPanel((panel) => (panel === "weather" ? null : "weather"));
+      togglePanel("weather");
       return;
     }
-    setOpenPanel(null);
-    // The assistant is not one of the tool modals: it is owned by
-    // AssistantProvider so the same conversation is reachable from the modules
-    // too, and this is just another way in.
+    // The assistant is not one of the modules: it is owned by AssistantProvider
+    // so the same conversation is reachable from them too, and this is just
+    // another way in.
     if (id === "assistant") {
-      const field = fields.find((f) => f.id === selectedFieldId);
-      openAssistant({ topic: "general", fieldId: field?.id ?? "", fieldName: field?.name ?? "" });
-      return;
-    }
-    setOpenedModals((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setActiveModal(id);
-  };
-
-  const pinTool = (id: string) => {
-    if (!TOOL_IDS.has(id)) return;
-    setPinnedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  };
-
-  const unpinTool = (id: string) => {
-    if (!TOOL_IDS.has(id)) return;
-    setPinnedIds((prev) => prev.filter((pinned) => pinned !== id));
-    if (id === "weather") setOpenPanel((panel) => (panel === "weather" ? null : panel));
-  };
-
-  const endDrag = useCallback(() => {
-    setDraggingId(null);
-    setDropIndex(null);
-  }, []);
-
-  const handleDragStart = (event: React.DragEvent, id: string) => {
-    event.dataTransfer.setData(DRAG_MIME, id);
-    event.dataTransfer.setData("text/plain", id);
-    event.dataTransfer.effectAllowed = "move";
-    setDraggingId(id);
-  };
-
-  // Only claim drags that carry a tool, so dropping a file or a selection on
-  // the header doesn't light the panel up. `getData` is unreadable during
-  // dragover, hence the custom MIME type in `types`; `draggingId` covers the
-  // browsers that hide custom types until the drop.
-  const isToolDrag = (event: React.DragEvent) =>
-    draggingId !== null || event.dataTransfer.types.includes(DRAG_MIME);
-
-  const allowDrop = (event: React.DragEvent) => {
-    if (!isToolDrag(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-  };
-
-  const readToolId = (event: React.DragEvent): string | null => {
-    const id =
-      event.dataTransfer.getData(DRAG_MIME) ||
-      event.dataTransfer.getData("text/plain") ||
-      draggingId ||
-      "";
-    return TOOL_IDS.has(id) ? id : null;
-  };
-
-  // Dropping on the strip both pins and reorders: `index` is the slot the tool
-  // lands in, counted against the strip as currently drawn. Previously a drop
-  // only ever appended, so dragging a pinned tool within the strip highlighted
-  // the whole panel and then did nothing.
-  const handleDropOnPanel = (event: React.DragEvent, index?: number) => {
-    if (!isToolDrag(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const id = readToolId(event);
-    if (id) {
-      setPinnedIds((prev) => {
-        const from = prev.indexOf(id);
-        const without = prev.filter((pinned) => pinned !== id);
-        let target = index ?? without.length;
-        // Pulling the tool out of the strip shifts every later slot left by one.
-        if (from !== -1 && from < target) target -= 1;
-        target = Math.max(0, Math.min(target, without.length));
-        return [...without.slice(0, target), id, ...without.slice(target)];
+      setOpenPanel(null);
+      openAssistant({
+        topic: "general",
+        fieldId: selectedField?.id ?? "",
+        fieldName: selectedField?.name ?? "",
       });
+    } else if (isModuleId(id)) {
+      openModule(id, null);
     }
-    endDrag();
   };
 
-  const handleDropOnTools = (event: React.DragEvent) => {
-    if (!isToolDrag(event)) return;
-    event.preventDefault();
-    const id = readToolId(event);
-    if (id) unpinTool(id);
-    endDrag();
+  const putBack = (id: string) => {
+    unpin(id);
+    if (id === "weather" && openPanel === "weather") setOpenPanel(null);
   };
 
-  // Drops before or after the hovered button depending on which half the
-  // pointer is over, the same convention as the sidebar's field list.
-  const handleDragOverPinned = (event: React.DragEvent, index: number) => {
-    if (!isToolDrag(event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = "move";
-    const rect = event.currentTarget.getBoundingClientRect();
-    setDropIndex(event.clientX < rect.left + rect.width / 2 ? index : index + 1);
-  };
-
-  const weatherField = fields.find((field) => field.id === selectedFieldId);
-  const weatherCenter =
-    (weatherField ? getPolygonCenter(weatherField.coordinates) : null) ?? DEFAULT_CENTER;
-
-  // Anchored to the right edge of its trigger. Anchoring left pushed a 360px
-  // panel off the right side of the window, since every trigger sits in the
-  // right-hand cluster of the header.
-  const weatherPopover = (
-    <div className="absolute top-full right-0 mt-2 z-50 w-[360px] max-w-[calc(100vw-2rem)]">
-      <WeatherDashboard
-        lat={weatherCenter[0]}
-        lon={weatherCenter[1]}
-        locationLabel={weatherField ? weatherField.name : t.weatherMapCenter}
-      />
-    </div>
-  );
-
-  const isDraggingPinned = draggingId !== null && pinnedIds.includes(draggingId);
-
-  // Marks the gap the dragged tool would drop into.
-  const dropMarker = (index: number) =>
-    draggingId !== null && dropIndex === index ? (
-      <span
-        aria-hidden
-        className="w-0.5 self-stretch my-0.5 rounded-full bg-brand-500 dark:bg-brand-400"
-      />
-    ) : null;
+  const weather = openPanel === "weather" && <WeatherPopover field={selectedField} />;
 
   return (
     <div ref={rootRef} className="flex items-center gap-2">
-      {/* Pinned strip. Also the drop target that pins a tool, so it appears
-          empty-but-outlined while something is being dragged. */}
-      {(pinnedItems.length > 0 || draggingId) && (
-        <div
-          onDragOver={(event) => {
-            if (!isToolDrag(event)) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = "move";
-            // Past the last button, so the drop appends.
-            setDropIndex(pinnedItems.length);
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setDropIndex(null);
-            }
-          }}
-          onDrop={(event) => handleDropOnPanel(event, dropIndex ?? undefined)}
-          className={`flex items-center gap-2 rounded-lg transition-all ${
-            draggingId
-              ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50/60 dark:bg-brand-950/30 px-2 py-1"
-              : ""
-          }`}
-        >
-          {pinnedItems.map((item, index) => {
-            const Icon = item.icon;
-            const isWeather = item.id === "weather";
-            const isActive = isWeather ? isWeatherOpen : activeModal === item.id;
-            return (
-              <div
-                key={item.id}
-                className="relative flex items-center gap-2"
-                onDragOver={(event) => handleDragOverPinned(event, index)}
-                onDrop={(event) => handleDropOnPanel(event, dropIndex ?? index)}
-              >
-                {dropMarker(index)}
-                <div
-                  className={`group/pin relative flex items-center rounded-lg border shadow-xs transition-all ${
-                    draggingId === item.id ? "opacity-40" : ""
-                  } ${
-                    isActive
-                      ? "bg-brand-50 border-brand-300 dark:bg-brand-950/60 dark:border-brand-700"
-                      : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
-                  }`}
-                >
-                  <button
-                    draggable
-                    onDragStart={(event) => handleDragStart(event, item.id)}
-                    onDragEnd={endDrag}
-                    onClick={() => handleToolClick(item.id)}
-                    title={`${item.title} — ${t.dragToTools}`}
-                    aria-haspopup={isWeather ? "dialog" : undefined}
-                    aria-expanded={isWeather ? isWeatherOpen : undefined}
-                    className={`flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-l-lg text-sm font-medium transition-colors cursor-pointer ${
-                      isActive
-                        ? "text-brand-700 dark:text-brand-300"
-                        : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-                    <span className="hidden @4xl:inline">{item.short}</span>
-                    {isWeather && (
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isWeatherOpen ? "rotate-180" : ""}`}
-                      />
-                    )}
-                  </button>
-                  {/* Drag-and-drop is the nicer gesture but it does not exist on
-                      touch, so unpinning also has a real button. */}
-                  <button
-                    type="button"
-                    onClick={() => unpinTool(item.id)}
-                    title={t.unpinFromPanel}
-                    aria-label={`${item.title} — ${t.unpinFromPanel}`}
-                    className="pr-2 pl-0.5 py-1.5 rounded-r-lg text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                  >
-                    <PinOff className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                {index === pinnedItems.length - 1 && dropMarker(index + 1)}
-                {isWeather && isWeatherOpen && weatherPopover}
-              </div>
-            );
-          })}
-
-          {pinnedItems.length === 0 && draggingId && (
-            <span className="text-xs font-medium text-brand-700 dark:text-brand-300 px-1 py-0.5">
-              {t.dropToPin}
-            </span>
-          )}
-        </div>
-      )}
+      <PinnedStrip
+        items={pinned.flatMap((id) => TOOLS.get(id) ?? [])}
+        drag={drag}
+        activeId={openPanel === "weather" ? "weather" : moduleOpen && opening ? opening.id : null}
+        weather={weather}
+        onOpen={openTool}
+        onPin={pin}
+        onUnpin={putBack}
+      />
 
       {/* The Tools folder. Dropping a pinned tool anywhere on it puts it back. */}
       <div
         className="relative"
-        onDragOver={allowDrop}
-        onDrop={handleDropOnTools}
+        onDragOver={drag.allow}
+        onDrop={(event) => {
+          const id = drag.take(event);
+          if (id) putBack(id);
+        }}
       >
-        {/* Trigger Button */}
-        <button
-          onClick={() => setOpenPanel((panel) => (panel === "tools" ? null : "tools"))}
-          aria-haspopup="menu"
-          aria-expanded={isOpen}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium transition-all shadow-xs cursor-pointer ${
-            isDraggingPinned
-              ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300"
-              : isOpen
-                ? "bg-brand-50 border-brand-300 text-brand-700 dark:bg-brand-950/60 dark:border-brand-700 dark:text-brand-300"
-                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-zinc-300"
-          }`}
-          title={t.featuresTitle}
-        >
-          <LayoutGrid className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-          <span className="hidden @4xl:inline">{isDraggingPinned ? t.dropToTools : t.featuresBtn}</span>
-          <ChevronDown className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
-        </button>
-
-        {/* Dropdown Panel */}
-        {isOpen && (
-          <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-                  {t.featuresTitle}
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  {t.dragToPanel}
-                </p>
-              </div>
-              <button
-                onClick={() => setOpenPanel(null)}
-                aria-label={t.closeBtn}
-                className="p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Feature Grid */}
-            <div className="grid grid-cols-1 gap-2 max-h-[420px] overflow-y-auto pr-1">
-              {menuItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.id}
-                    draggable
-                    onDragStart={(event) => handleDragStart(event, item.id)}
-                    onDragEnd={endDrag}
-                    className={`group flex items-start gap-3 p-2.5 rounded-xl border transition-all ${item.color} bg-opacity-40 hover:bg-opacity-80 ${
-                      draggingId === item.id ? "opacity-40" : ""
-                    }`}
-                  >
-                    <div className="p-2 rounded-lg bg-white/80 dark:bg-zinc-900/80 shadow-xs mt-0.5">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    {/* A real button, so the row is reachable by keyboard and
-                        announced as an action rather than as plain text. */}
-                    <button
-                      type="button"
-                      onClick={() => handleToolClick(item.id)}
-                      className="flex-1 min-w-0 text-left cursor-pointer"
-                    >
-                      <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate">
-                        {item.title}
-                      </span>
-                      <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
-                        {item.desc}
-                      </span>
-                    </button>
-                    <GripVertical className="w-3.5 h-3.5 text-zinc-400 self-center opacity-0 group-hover:opacity-100 transition-opacity" />
-                    <button
-                      type="button"
-                      onClick={() => pinTool(item.id)}
-                      title={t.pinToPanel}
-                      aria-label={`${item.title} — ${t.pinToPanel}`}
-                      className="self-center p-1 rounded-md text-zinc-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white/70 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer"
-                    >
-                      <Pin className="w-3.5 h-3.5" />
-                    </button>
-                    <ChevronRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-200 self-center opacity-60 group-hover:opacity-100 transition-opacity" />
-                  </div>
-                );
-              })}
-
-              {menuItems.length === 0 && (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6 px-2">
-                  {t.toolsAllPinned}
-                </p>
-              )}
-            </div>
-          </div>
+        <FolderButton
+          isOpen={openPanel === "tools"}
+          isTarget={drag.draggingId !== null && pinned.includes(drag.draggingId)}
+          onClick={() => togglePanel("tools")}
+        />
+        {openPanel === "tools" && (
+          <ToolFolder
+            items={TOOL_ITEMS.filter((item) => !pinned.includes(item.id))}
+            drag={drag}
+            onOpen={openTool}
+            onPin={pin}
+            onClose={() => setOpenPanel(null)}
+          />
         )}
-
-        {/* Weather lives here while it is inside the folder */}
-        {isWeatherOpen && !pinnedIds.includes("weather") && weatherPopover}
+        {/* Weather lives here while it is inside the folder. */}
+        {!pinned.includes("weather") && weather}
       </div>
 
-      {/* A module dialog is mounted the first time it is opened, and stays. */}
-      {MODULE_DIALOGS.map(([id, ModuleDialog]) =>
-        openedModals.includes(id) ? (
-          <ModuleDialog
-            key={id}
-            open={activeModal === id}
-            onOpenChange={(open) => !open && setActiveModal(null)}
-            fields={fields}
-            selectedFieldId={selectedFieldId}
-            // Handed over only once the dialog is the open one: a dialog
-            // mounted earlier and closed would otherwise fill its form, and
-            // then clear it again as it opens.
-            draft={
-              activeModal === id && pendingDraft && DRAFT_DIALOGS[pendingDraft.kind] === id
-                ? pendingDraft
-                : null
-            }
-            onDraftApplied={clearDraft}
+      <ModuleDialog
+        open={moduleOpen}
+        onOpenChange={setModuleOpen}
+        opening={opening}
+        selectedFieldId={selectedField?.id ?? null}
+      />
+    </div>
+  );
+}
+
+function WeatherPopover({ field }: { field: FieldPolygon | undefined }) {
+  const [lat, lon] = (field && getPolygonCenter(field.coordinates)) ?? DEFAULT_CENTER;
+  // Anchored to the right edge of its trigger: every trigger sits in the
+  // right-hand cluster of the header, and 360px to the right of it is off the
+  // window.
+  return (
+    <div className="absolute top-full right-0 mt-2 z-50 w-[360px] max-w-[calc(100vw-2rem)]">
+      <WeatherDashboard lat={lat} lon={lon} locationLabel={field?.name ?? t.weatherMapCenter} />
+    </div>
+  );
+}
+
+/**
+ * The tools on the header. Also the drop target that pins one, so it appears
+ * empty but outlined while something is being dragged.
+ */
+function PinnedStrip({
+  items,
+  drag,
+  activeId,
+  weather,
+  onOpen,
+  onPin,
+  onUnpin,
+}: {
+  items: ToolItem[];
+  drag: ToolDrag;
+  activeId: string | null;
+  weather: ReactNode;
+  onOpen: (id: string) => void;
+  onPin: (id: string, index?: number) => void;
+  onUnpin: (id: string) => void;
+}) {
+  const { draggingId, dropIndex, setDropIndex } = drag;
+  if (items.length === 0 && !draggingId) return null;
+
+  // Before or after the hovered button depending on which half the pointer is
+  // over.
+  const aimAt = (event: DragEvent, index: number) => {
+    if (!drag.allow(event)) return;
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    setDropIndex(event.clientX < left + width / 2 ? index : index + 1);
+  };
+
+  // Marks the gap the dragged tool would drop into.
+  const dropMarker = (index: number) =>
+    draggingId !== null &&
+    dropIndex === index && (
+      <span aria-hidden className="w-0.5 self-stretch my-0.5 rounded-full bg-brand-500 dark:bg-brand-400" />
+    );
+
+  return (
+    <div
+      onDragOver={(event) => {
+        // Past the last button, so the drop appends.
+        if (drag.allow(event)) setDropIndex(items.length);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropIndex(null);
+      }}
+      onDrop={(event) => {
+        const id = drag.take(event);
+        if (id) onPin(id, dropIndex ?? undefined);
+      }}
+      className={`flex items-center gap-2 rounded-lg transition-all ${
+        draggingId
+          ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50/60 dark:bg-brand-950/30 px-2 py-1"
+          : ""
+      }`}
+    >
+      {items.map((item, index) => (
+        <div
+          key={item.id}
+          className="relative flex items-center gap-2"
+          onDragOver={(event) => aimAt(event, index)}
+        >
+          {dropMarker(index)}
+          <PinnedTool
+            item={item}
+            drag={drag}
+            isActive={activeId === item.id}
+            onOpen={() => onOpen(item.id)}
+            onUnpin={() => onUnpin(item.id)}
           />
-        ) : null
+          {index === items.length - 1 && dropMarker(index + 1)}
+          {item.id === "weather" && weather}
+        </div>
+      ))}
+
+      {items.length === 0 && (
+        <span className="text-xs font-medium text-brand-700 dark:text-brand-300 px-1 py-0.5">
+          {t.dropToPin}
+        </span>
       )}
+    </div>
+  );
+}
+
+function PinnedTool({
+  item,
+  drag,
+  isActive,
+  onOpen,
+  onUnpin,
+}: {
+  item: ToolItem;
+  drag: ToolDrag;
+  isActive: boolean;
+  onOpen: () => void;
+  onUnpin: () => void;
+}) {
+  const Icon = item.icon;
+  const isPopover = item.id === "weather";
+  return (
+    <div
+      className={`group/pin relative flex items-center rounded-lg border shadow-xs transition-all ${
+        drag.draggingId === item.id ? "opacity-40" : ""
+      } ${
+        isActive
+          ? "bg-brand-50 border-brand-300 dark:bg-brand-950/60 dark:border-brand-700"
+          : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
+      }`}
+    >
+      <button
+        {...drag.source(item.id)}
+        onClick={onOpen}
+        title={`${item.title} — ${t.dragToTools}`}
+        aria-haspopup={isPopover ? "dialog" : undefined}
+        aria-expanded={isPopover ? isActive : undefined}
+        className={`flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-l-lg text-sm font-medium transition-colors cursor-pointer ${
+          isActive
+            ? "text-brand-700 dark:text-brand-300"
+            : "text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80"
+        }`}
+      >
+        <Icon className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+        <span className="hidden @4xl:inline">{item.short}</span>
+        {isPopover && (
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isActive ? "rotate-180" : ""}`}
+          />
+        )}
+      </button>
+      {/* Drag-and-drop is the nicer gesture but it does not exist on touch, so
+          unpinning also has a real button. */}
+      <button
+        type="button"
+        onClick={onUnpin}
+        title={t.unpinFromPanel}
+        aria-label={`${item.title} — ${t.unpinFromPanel}`}
+        className="pr-2 pl-0.5 py-1.5 rounded-r-lg text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover/pin:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+      >
+        <PinOff className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function FolderButton({
+  isOpen,
+  isTarget,
+  onClick,
+}: {
+  isOpen: boolean;
+  /** A pinned tool is being dragged and can be put back here. */
+  isTarget: boolean;
+  onClick: () => void;
+}) {
+  const look = isTarget
+    ? "border-2 border-dashed border-brand-400 dark:border-brand-600 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-300"
+    : isOpen
+      ? "border bg-brand-50 border-brand-300 text-brand-700 dark:bg-brand-950/60 dark:border-brand-700 dark:text-brand-300"
+      : "border bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/80 hover:border-zinc-300";
+  return (
+    <button
+      onClick={onClick}
+      aria-haspopup="menu"
+      aria-expanded={isOpen}
+      title={t.featuresTitle}
+      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all shadow-xs cursor-pointer ${look}`}
+    >
+      <LayoutGrid className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+      <span className="hidden @4xl:inline">{isTarget ? t.dropToTools : t.featuresBtn}</span>
+      <ChevronDown
+        className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+      />
+    </button>
+  );
+}
+
+function ToolFolder({
+  items,
+  drag,
+  onOpen,
+  onPin,
+  onClose,
+}: {
+  items: ToolItem[];
+  drag: ToolDrag;
+  onOpen: (id: string) => void;
+  onPin: (id: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-4 shadow-xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
+      <div className="flex items-center justify-between pb-3 mb-3 border-b border-zinc-100 dark:border-zinc-800">
+        <div>
+          <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+            {t.featuresTitle}
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t.dragToPanel}</p>
+        </div>
+        <button
+          onClick={onClose}
+          aria-label={t.closeBtn}
+          className="p-1 rounded-md text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 max-h-[420px] overflow-y-auto pr-1">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.id}
+              {...drag.source(item.id)}
+              className={`group flex items-start gap-3 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors ${
+                drag.draggingId === item.id ? "opacity-40" : ""
+              }`}
+            >
+              <Icon className="w-4 h-4 mt-1 ml-1 shrink-0 text-zinc-500 dark:text-zinc-400" />
+              {/* A real button, so the row is reachable by keyboard and
+                  announced as an action rather than as plain text. */}
+              <button
+                type="button"
+                onClick={() => onOpen(item.id)}
+                className="flex-1 min-w-0 text-left cursor-pointer"
+              >
+                <span className="block text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate">
+                  {item.title}
+                </span>
+                <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
+                  {item.desc}
+                </span>
+              </button>
+              <GripVertical className="w-3.5 h-3.5 text-zinc-400 self-center opacity-0 group-hover:opacity-100 transition-opacity" />
+              <button
+                type="button"
+                onClick={() => onPin(item.id)}
+                title={t.pinToPanel}
+                aria-label={`${item.title} — ${t.pinToPanel}`}
+                className="self-center p-1 rounded-md text-zinc-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <Pin className="w-3.5 h-3.5" />
+              </button>
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400 self-center opacity-60 group-hover:opacity-100 transition-opacity" />
+            </div>
+          );
+        })}
+
+        {items.length === 0 && (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6 px-2">
+            {t.toolsAllPinned}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

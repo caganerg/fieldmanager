@@ -17,45 +17,48 @@ import {
   AlertCircle,
   KeyRound,
   MapPin,
-  RefreshCw
+  RefreshCw,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { formatNumber, formatWeekday } from "@/lib/format";
+import { errorMessage } from "@/lib/http";
 import { t } from "@/lib/translations";
 
-// Non-OK responses carry a JSON body explaining why, so parse them instead of
-// throwing: the panel can then tell "not set up yet" apart from a real failure.
-const fetcher = async (url: string) => {
-  const res = await fetch(url);
-  return res.json().catch(() => ({ error: t.weatherFetchError }));
-};
+// Not a failure but a setup step the server still answers with an error status,
+// and the panel says so. Everything else that is not a reading is thrown: SWR
+// keeps an answer for ten minutes, and it kept errors for as long.
+async function fetchWeather(url: string) {
+  const response = await fetch(url).catch(() => null);
+  // Without the browser's own message, which is in English.
+  if (!response) throw new Error("");
+  const body = await response.json().catch(() => null);
+  if (!response.ok && body?.configured !== false) throw new Error(errorMessage(body, ""));
+  return body;
+}
 
 // Every state of the panel renders at the same width, so opening it and having
 // it resolve from skeleton to data doesn't resize the popover under the cursor.
 const CARD_BASE =
   "w-full rounded-xl border shadow-lg overflow-hidden";
 
-function getWeatherIcon(iconCode: string, className = "w-6 h-6") {
-  switch (iconCode) {
-    case "01d": return <Sun className={`${className} text-amber-500`} />;
-    case "01n": return <Moon className={`${className} text-zinc-400`} />;
-    case "02d": return <CloudSun className={`${className} text-amber-400`} />;
-    case "02n": return <CloudMoon className={`${className} text-zinc-300`} />;
-    case "03d":
-    case "03n":
-    case "04d":
-    case "04n": return <Cloud className={`${className} text-zinc-400`} />;
-    case "09d":
-    case "09n": return <CloudRain className={`${className} text-zinc-400`} />;
-    case "10d":
-    case "10n": return <CloudDrizzle className={`${className} text-zinc-300`} />;
-    case "11d":
-    case "11n": return <CloudLightning className={`${className} text-zinc-500`} />;
-    case "13d":
-    case "13n": return <Snowflake className={`${className} text-brand-300`} />;
-    case "50d":
-    case "50n": return <CloudFog className={`${className} text-zinc-300`} />;
-    default: return <Cloud className={`${className} text-zinc-400`} />;
-  }
+// By OpenWeather's icon code: the condition, and d or n for day or night.
+const ICONS: Record<string, [icon: LucideIcon, color: string]> = {
+  "01d": [Sun, "text-amber-500"],
+  "01n": [Moon, "text-zinc-400"],
+  "02d": [CloudSun, "text-amber-400"],
+  "02n": [CloudMoon, "text-zinc-300"],
+  "09": [CloudRain, "text-zinc-400"],
+  "10": [CloudDrizzle, "text-zinc-300"],
+  "11": [CloudLightning, "text-zinc-500"],
+  "13": [Snowflake, "text-brand-300"],
+  "50": [CloudFog, "text-zinc-300"],
+};
+const CLOUD: [LucideIcon, string] = [Cloud, "text-zinc-400"];
+
+function WeatherIcon({ code = "", className }: { code?: string; className: string }) {
+  const [Icon, color] = ICONS[code] ?? ICONS[code.slice(0, 2)] ?? CLOUD;
+  return <Icon className={`${className} ${color}`} />;
 }
 
 interface WeatherDashboardProps {
@@ -78,13 +81,18 @@ export default function WeatherDashboard({ lat, lon, locationLabel }: WeatherDas
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { data, error, isLoading, isValidating, mutate } = useSWR(
-    `/api/weather?lat=${lat}&lon=${lon}`,
-    fetcher,
+    // Two decimals are about a kilometre, which is as fine as the forecast gets.
+    // Neighbouring fields then share one answer, here and in the server's cache.
+    `/api/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`,
+    fetchWeather,
     {
       // The route is rate limited (20/min) and the upstream data only changes
       // every 10 minutes, so don't re-fetch on every focus or remount.
       dedupingInterval: 10 * 60 * 1000,
       revalidateOnFocus: false,
+      // There is a button for that. Asked again by itself, a refusal for asking
+      // too often would be met with more of the same.
+      shouldRetryOnError: false,
       // Switching fields swaps the key; keeping the previous reading on screen
       // avoids flashing the skeleton for a value that is about to be replaced.
       keepPreviousData: true,
@@ -129,13 +137,13 @@ export default function WeatherDashboard({ lat, lon, locationLabel }: WeatherDas
 
   // A payload without a current reading is as much of a failure as a transport
   // error, so it lands in the same branch instead of rendering nothing at all.
-  if (error || data?.error || !current) {
+  if (error || !current) {
     return (
       <div className={`${CARD_BASE} bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/50 p-4 flex items-start gap-3`}>
         <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
         <div className="text-sm text-red-600 dark:text-red-400 min-w-0 flex-1">
           <p className="font-semibold mb-1">{t.weatherFetchError}</p>
-          <p className="break-words">{data?.error || ""}</p>
+          <p className="break-words">{error?.message}</p>
           <button
             type="button"
             onClick={() => mutate()}
@@ -171,7 +179,7 @@ export default function WeatherDashboard({ lat, lon, locationLabel }: WeatherDas
             )}
           </div>
           <div className="flex items-center gap-3">
-            {getWeatherIcon(condition?.icon ?? "", "w-10 h-10")}
+            <WeatherIcon code={condition?.icon} className="w-10 h-10" />
             <div className="min-w-0">
               <div className="text-3xl font-bold tracking-tighter text-zinc-800 dark:text-zinc-100">
                 {formatTemp(current.main?.temp, "°C")}
@@ -206,7 +214,7 @@ export default function WeatherDashboard({ lat, lon, locationLabel }: WeatherDas
             <div className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400 col-span-2">
               <Wind className="w-3.5 h-3.5 text-zinc-500" />
               <span className="font-medium">
-                {wind === null ? "—" : `${wind.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} m/s`} {t.weatherWind}
+                {wind === null ? "—" : `${formatNumber(wind)} m/s`} {t.weatherWind}
               </span>
             </div>
           </div>
@@ -225,9 +233,9 @@ export default function WeatherDashboard({ lat, lon, locationLabel }: WeatherDas
             return (
               <div key={day.dt} className="flex flex-col items-center gap-1.5 flex-1 min-w-0 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 p-1.5 rounded-lg transition-colors">
                 <span className={`text-[10px] font-semibold uppercase ${isToday ? "text-brand-600 dark:text-brand-400" : "text-zinc-500"}`}>
-                  {isToday ? t.weatherToday : new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(date)}
+                  {isToday ? t.weatherToday : formatWeekday(date)}
                 </span>
-                {getWeatherIcon(day.weather?.[0]?.icon ?? "", "w-5 h-5")}
+                <WeatherIcon code={day.weather?.[0]?.icon} className="w-5 h-5" />
                 <div className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
                   {formatTemp(day.main?.temp)}
                 </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { roleCanEdit, type PublicAccount } from "@/lib/auth";
 import { accountForToken, authFileLocation, destroySession } from "@/lib/server/auth-store";
+import { dataFileLocation } from "@/lib/server/data-store";
 import { isCrossSite, isSecureRequest } from "@/lib/server/request";
 
 /**
@@ -73,6 +74,12 @@ export function unauthorized(): NextResponse {
 export function storeFailure(error: unknown): NextResponse {
   console.error(`Account store failure (${authFileLocation()}):`, error instanceof Error ? error.message : error);
   return noStoreJson({ error: "Hesap verilerine erişilemedi. Ayrıntı sunucu günlüğünde." }, 500);
+}
+
+/** The same for the workspace's own database, with what could not be done. */
+export function dataFailure(error: unknown, message: string): NextResponse {
+  console.error(`Field data store failure (${dataFileLocation()}):`, error instanceof Error ? error.message : error);
+  return noStoreJson({ error: `${message} Ayrıntı sunucu günlüğünde.` }, 500);
 }
 
 export function forbidden(message = "Bu hesabın bunu yapma yetkisi yok."): NextResponse {

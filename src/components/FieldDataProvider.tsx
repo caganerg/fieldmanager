@@ -9,39 +9,32 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type Dispatch,
   type ReactNode,
-  type SetStateAction,
 } from "react";
 
 import { useAuth } from "@/components/AuthProvider";
-import { type FieldPolygon } from "@/components/Map";
-import {
-  emptyData,
-  type FertilizerLog,
-  type FertilizerType,
-  type FieldData,
-  type HarvestLog,
-  type IrrigationLog,
-  type ProtectionLog,
-  type SowingLog,
-  type StoredDocument,
-  type StoredField,
-} from "@/lib/field-data";
+import { documentSince, loadDocument, saveDocument } from "@/lib/data-client";
+import type { StoredDocument } from "@/lib/field-data";
 import { createFreshnessCheck } from "@/lib/freshness";
 import { createHistory } from "@/lib/history";
-import { readError } from "@/lib/http";
 import { settersFor } from "@/lib/read-only";
 import { createSaveQueue, type SaveOutcome, type SendOptions } from "@/lib/save-queue";
-import { type SoilAnalysis } from "@/lib/soil";
-import { defaultActivity, type ActivityItem } from "@/lib/team";
 import { t } from "@/lib/translations";
+import {
+  EMPTY_WORKSPACE,
+  fromDocument,
+  openWorkspace,
+  workspaceSetters,
+  type Workspace,
+  type WorkspaceSetters,
+} from "@/lib/workspace";
 
 /**
  * Owns everything the server keeps about the land: the fields and groups
  * themselves plus the records attached to them. The people are not here — they
- * are accounts, served by `/api/accounts` and read through `useAccounts`. The whole document is read once on mount and
- * written back, debounced, whenever any part of it changes.
+ * are accounts, served by `/api/accounts` and read through `useAccounts`. The
+ * whole document is read once on mount and written back, debounced, whenever
+ * any part of it changes.
  *
  * Browser storage still holds the things that are about this browser rather
  * than about the farm — theme, pinned tools, the welcome flag.
@@ -55,9 +48,12 @@ import { t } from "@/lib/translations";
  * a `viewer` with a 403 on writes. The provider is only ever mounted for a
  * signed-in browser (see `page.tsx`), and it stops writing on its own when the
  * session turns out to be read-only or to have ended.
+ *
+ * What it hands out is three contexts, by how often each changes and who reads
+ * it: the document, how saving it is going, and the undo stack. A save turns
+ * the second on and off every time, and must not draw every record list again.
  */
 
-const ENDPOINT = "/api/data";
 const SAVE_DEBOUNCE_MS = 800;
 
 // How often an open tab asks whether somebody else has saved. The question is
@@ -65,149 +61,67 @@ const SAVE_DEBOUNCE_MS = 800;
 // set by how long a tab may stay behind, not by what asking costs.
 const FRESHNESS_INTERVAL_MS = 20_000;
 
-// Browsers refuse a `keepalive` request over 64 KiB; this leaves room for the
-// headers. A farm's document passes it long before it stops being an ordinary
-// save, so a larger one simply goes out as one.
-const KEEPALIVE_LIMIT_BYTES = 60 * 1024;
-
-// How many document states the undo stack keeps in each direction. A snapshot
-// shares the slice arrays that did not change, so a step costs the one list
-// that did rather than a copy of the whole farm.
+// How many document states the undo stack keeps in each direction. A step
+// shares the slices that did not change, so it costs the one list that did
+// rather than a copy of the whole farm.
 const HISTORY_LIMIT = 50;
 
-export type SyncStatus = "loading" | "idle" | "saving" | "error";
-
-/**
- * One whole document state, as the browser holds it.
- *
- * Undo works on the document rather than on a single list because one action
- * usually touches several: deleting a field also writes the activity that says
- * it was deleted. Stepping back over the field but not the log would leave the
- * log claiming something that is on screen again.
- */
-interface Snapshot {
-  fields: FieldPolygon[];
-  groups: { id: string; name: string }[];
-  soilAnalyses: SoilAnalysis[];
-  irrigationLogs: IrrigationLog[];
-  fertilizerLogs: FertilizerLog[];
-  fertilizerTypes: FertilizerType[];
-  protectionLogs: ProtectionLog[];
-  sowingLogs: SowingLog[];
-  harvestLogs: HarvestLog[];
-  activities: ActivityItem[];
+/** The document: every slice, and a setter for each. */
+interface FieldDataValue extends Workspace, WorkspaceSetters {
+  /** False for a read-only account; nothing is saved and the setters do nothing. */
+  canEdit: boolean;
 }
 
-interface FieldDataContextValue {
+interface SyncValue {
+  /** True once the document has arrived. */
   ready: boolean;
-  status: SyncStatus;
+  status: "loading" | "idle" | "saving" | "error";
   error: string | null;
-  /** Set when the server had newer data and this session adopted it. */
+  /** Set when a save met a newer document and this session adopted it. */
   reloadedFromServer: boolean;
-  /** False for a read-only account; the save effect stands down and the setters do nothing. */
-  canEdit: boolean;
   dismissReloadNotice: () => void;
   retry: () => void;
+}
 
-  /** True when there is an earlier document state to step back to. */
+interface HistoryValue {
+  /** Whether there is an earlier document state to step back to. */
   canUndo: boolean;
-  /** True when a step that was undone can be put back. */
+  /** Whether a step that was undone can be put back. */
   canRedo: boolean;
   undo: () => void;
   redo: () => void;
-
-  fields: FieldPolygon[];
-  setFields: Dispatch<SetStateAction<FieldPolygon[]>>;
-  groups: { id: string; name: string }[];
-  setGroups: Dispatch<SetStateAction<{ id: string; name: string }[]>>;
-  soilAnalyses: SoilAnalysis[];
-  setSoilAnalyses: Dispatch<SetStateAction<SoilAnalysis[]>>;
-  irrigationLogs: IrrigationLog[];
-  setIrrigationLogs: Dispatch<SetStateAction<IrrigationLog[]>>;
-  fertilizerLogs: FertilizerLog[];
-  setFertilizerLogs: Dispatch<SetStateAction<FertilizerLog[]>>;
-  fertilizerTypes: FertilizerType[];
-  setFertilizerTypes: Dispatch<SetStateAction<FertilizerType[]>>;
-  protectionLogs: ProtectionLog[];
-  setProtectionLogs: Dispatch<SetStateAction<ProtectionLog[]>>;
-  sowingLogs: SowingLog[];
-  harvestLogs: HarvestLog[];
-  setSowingLogs: Dispatch<SetStateAction<SowingLog[]>>;
-  setHarvestLogs: Dispatch<SetStateAction<HarvestLog[]>>;
-  activities: ActivityItem[];
-  setActivities: Dispatch<SetStateAction<ActivityItem[]>>;
 }
 
-const FieldDataContext = createContext<FieldDataContextValue | null>(null);
+const FieldDataContext = createContext<FieldDataValue | null>(null);
+const SyncContext = createContext<SyncValue | null>(null);
+const HistoryContext = createContext<HistoryValue | null>(null);
 
-export function useFieldData(): FieldDataContextValue {
-  const value = useContext(FieldDataContext);
-  if (!value) {
-    throw new Error("useFieldData must be used inside <FieldDataProvider>.");
-  }
+function provided<T>(value: T | null, hook: string): T {
+  if (!value) throw new Error(`${hook} must be used inside <FieldDataProvider>.`);
   return value;
 }
 
-// JSON has no date type, so the wire format carries ISO strings and the app
-// works with `Date` objects on either side of these two functions.
-function toFieldPolygon(stored: StoredField): FieldPolygon {
-  return {
-    id: stored.id,
-    name: stored.name,
-    coordinates: stored.coordinates,
-    cropType: stored.cropType,
-    plantDate: stored.plantDate ? new Date(stored.plantDate) : undefined,
-    harvestDate: stored.harvestDate ? new Date(stored.harvestDate) : undefined,
-    groupId: stored.groupId,
-    color: stored.color,
-  };
+export function useFieldData(): FieldDataValue {
+  return provided(useContext(FieldDataContext), "useFieldData");
 }
 
-function toStoredField(field: FieldPolygon): StoredField {
-  const iso = (value: Date | undefined) => {
-    if (!value) return undefined;
-    const date = value instanceof Date ? value : new Date(value);
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-  };
-  return {
-    id: field.id,
-    name: field.name,
-    coordinates: field.coordinates.map(([lat, lng]) => [lat, lng] as [number, number]),
-    cropType: field.cropType || undefined,
-    plantDate: iso(field.plantDate),
-    harvestDate: iso(field.harvestDate),
-    groupId: field.groupId || undefined,
-    color: field.color || undefined,
-  };
+export function useSyncStatus(): SyncValue {
+  return provided(useContext(SyncContext), "useSyncStatus");
 }
 
-/**
- * A fresh workspace has no activity at all, and gets its seed so that it is
- * never a blank screen. `changed` says whether the result differs from what the
- * server sent, which is what decides if loading should be followed by a write.
- */
-function prepareLoadedData(data: FieldData): { data: FieldData; changed: boolean } {
-  if (data.activities.length > 0) return { data, changed: false };
-  return { data: { ...data, activities: [defaultActivity()] }, changed: true };
+export function useDocumentHistory(): HistoryValue {
+  return provided(useContext(HistoryContext), "useDocumentHistory");
 }
 
 export default function FieldDataProvider({ children }: { children: ReactNode }) {
   const { user, refresh: refreshSession } = useAuth();
   const canEdit = user?.canEdit === true;
 
-  const [fields, setFields] = useState<FieldPolygon[]>([]);
-  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
-  const [soilAnalyses, setSoilAnalyses] = useState<SoilAnalysis[]>([]);
-  const [irrigationLogs, setIrrigationLogs] = useState<IrrigationLog[]>([]);
-  const [fertilizerLogs, setFertilizerLogs] = useState<FertilizerLog[]>([]);
-  const [fertilizerTypes, setFertilizerTypes] = useState<FertilizerType[]>([]);
-  const [protectionLogs, setProtectionLogs] = useState<ProtectionLog[]>([]);
-  const [sowingLogs, setSowingLogs] = useState<SowingLog[]>([]);
-  const [harvestLogs, setHarvestLogs] = useState<HarvestLog[]>([]);
-  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [workspace, setWorkspace] = useState(EMPTY_WORKSPACE);
+  const [setters] = useState(() => workspaceSetters(setWorkspace));
 
   const [ready, setReady] = useState(false);
-  const [status, setStatus] = useState<SyncStatus>("loading");
+  const [status, setStatus] = useState<SyncValue["status"]>("loading");
   const [error, setError] = useState<string | null>(null);
   const [reloadedFromServer, setReloadedFromServer] = useState(false);
   const [loadToken, setLoadToken] = useState(0);
@@ -215,107 +129,75 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // Undo/redo over the whole document. `history` holds the stacks and what is
   // on screen; the buttons in the header only need to know whether there is a
   // step either way.
-  const [history] = useState(() => createHistory<Snapshot>(HISTORY_LIMIT));
+  const [history] = useState(() => createHistory<Workspace>(HISTORY_LIMIT));
   const canUndo = useSyncExternalStore(history.subscribe, history.canUndo, () => false);
   const canRedo = useSyncExternalStore(history.subscribe, history.canRedo, () => false);
 
   const revisionRef = useRef(0);
-  const [saveQueue] = useState(() => createSaveQueue<Snapshot>({ delayMs: SAVE_DEBOUNCE_MS }));
-  // Guards the save effect: it must not fire for the state that loading itself
-  // installed, only for edits made afterwards.
-  const skipNextSaveRef = useRef(false);
+  const [saveQueue] = useState(() => createSaveQueue<Workspace>({ delayMs: SAVE_DEBOUNCE_MS }));
+  // The state the server already has, until the save effect has seen it. By
+  // identity rather than as a flag: an edit that lands in the same commit as an
+  // adopted document makes another state, and that one has to be saved.
+  const adoptedRef = useRef<Workspace | null>(null);
 
   // Mirrors what is on screen, so the load can tell whether anything was drawn
   // while the request was still in flight. Kept in an effect rather than
   // written during render, and only read from an async callback, by which time
   // it has caught up.
-  const latestRef = useRef({ fields, groups });
+  const latestRef = useRef(workspace);
   useEffect(() => {
-    latestRef.current = { fields, groups };
-  }, [fields, groups]);
+    latestRef.current = workspace;
+  }, [workspace]);
 
-  const applyDocument = useCallback((document: StoredDocument) => {
-    revisionRef.current = document.revision;
-    // What the server just handed over is the new starting point; the steps
-    // before it describe a document this browser no longer holds. On the 409
-    // path especially, undoing across the adoption would push the version this
-    // tab never saw back out, which is the overwrite adopting it avoided. The
-    // commit below is then recorded as the starting point, not as a step.
-    history.reset();
-    setFields(document.fields.map(toFieldPolygon));
-    setGroups(document.groups);
-    setSoilAnalyses(document.soilAnalyses);
-    setIrrigationLogs(document.irrigationLogs);
-    setFertilizerLogs(document.fertilizerLogs);
-    setFertilizerTypes(document.fertilizerTypes);
-    setProtectionLogs(document.protectionLogs);
-    // A document from before these slices existed has none; the server always
-    // sends it now, but a tab can outlive a deploy.
-    setHarvestLogs(document.harvestLogs ?? []);
-    setSowingLogs(document.sowingLogs ?? []);
-    setActivities(document.activities);
-  }, [history]);
+  /** Puts a document from the server on screen in place of what is there. */
+  const show = useCallback(
+    (next: Workspace, revision: number, { saved }: { saved: boolean }) => {
+      revisionRef.current = revision;
+      // What the server just handed over is the new starting point; the steps
+      // before it describe a document this browser no longer holds. On the 409
+      // path especially, undoing across the adoption would push the version this
+      // tab never saw back out, which is the overwrite adopting it avoided. The
+      // commit below is then recorded as the starting point, not as a step.
+      history.reset();
+      adoptedRef.current = saved ? next : null;
+      setWorkspace(next);
+    },
+    [history]
+  );
+  const adopt = useCallback(
+    (document: StoredDocument) => show(fromDocument(document), document.revision, { saved: true }),
+    [show]
+  );
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       setStatus("loading");
-      try {
-        const response = await fetch(ENDPOINT, { cache: "no-store" });
-        if (response.status === 401) {
-          // The session ended while this tab was open. Asking the auth provider
-          // to re-read it flips the app back to the guest screen instead of
-          // leaving a workspace on screen that the server will not serve.
-          await refreshSession();
-          if (!cancelled) {
-            setError(t.sessionEnded);
-            setStatus("error");
-          }
-          return;
-        }
-        if (!response.ok) {
-          throw new Error(
-            await readError(response, t.serverResponded.replace("{status}", String(response.status)))
-          );
-        }
-        const document = (await response.json()) as StoredDocument;
-        if (cancelled) return;
+      const outcome = await loadDocument();
+      // The session ended while this tab was open. Asking the auth provider to
+      // re-read it flips the app back to the guest screen instead of leaving a
+      // workspace on screen that the server will not serve.
+      if (outcome.kind === "signedOut") await refreshSession();
+      if (cancelled) return;
 
-        const { data, changed } = prepareLoadedData(document);
-
-        // A field drawn before the document arrived has no counterpart on the
-        // server. Carry it over instead of dropping it, so the load is never
-        // destructive and the map stays usable while the request is in flight.
-        const knownFields = new Set(data.fields.map((field) => field.id));
-        const knownGroups = new Set(data.groups.map((group) => group.id));
-        const localFields = latestRef.current.fields.filter((f) => !knownFields.has(f.id));
-        const localGroups = latestRef.current.groups.filter((g) => !knownGroups.has(g.id));
-
-        applyDocument({ ...document, ...data });
-        if (localFields.length > 0) setFields((prev) => [...prev, ...localFields]);
-        if (localGroups.length > 0) setGroups((prev) => [...prev, ...localGroups]);
-
-        // Seeded defaults and carried-over edits are the cases
-        // where loading should be followed by a write, so they reach the server.
-        const carried = localFields.length > 0 || localGroups.length > 0;
-        skipNextSaveRef.current = !(changed || carried);
-        setError(null);
-        setStatus("idle");
-        setReady(true);
-      } catch (loadError) {
-        if (cancelled) return;
-        console.error("Could not load field data:", loadError);
-        setError(loadError instanceof Error ? loadError.message : t.loadFailed);
+      if (outcome.kind !== "loaded") {
+        setError(outcome.kind === "failed" ? outcome.message : t.sessionEnded);
         setStatus("error");
+        return;
       }
+      const opened = openWorkspace(fromDocument(outcome.document), latestRef.current);
+      show(opened.workspace, outcome.document.revision, { saved: !opened.changed });
+      setError(null);
+      setStatus("idle");
+      setReady(true);
     }
 
     load();
     return () => {
       cancelled = true;
     };
-  }, [applyDocument, loadToken, refreshSession]);
+  }, [show, loadToken, refreshSession]);
 
   // Records a step for every commit that changed the document. React batches
   // the state updates one action makes, so an action lands here once however
@@ -325,61 +207,21 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // that no key press comes between a commit and its record: an undo there would
   // be followed by the record of the state it had just left.
   useLayoutEffect(() => {
-    if (!ready) return;
-    history.record({
-      fields,
-      groups,
-      soilAnalyses,
-      irrigationLogs,
-      fertilizerLogs,
-      fertilizerTypes,
-      protectionLogs,
-      sowingLogs,
-      harvestLogs,
-      activities,
-    });
-  }, [
-    ready,
-    history,
-    fields,
-    groups,
-    soilAnalyses,
-    irrigationLogs,
-    fertilizerLogs,
-    fertilizerTypes,
-    protectionLogs,
-    sowingLogs,
-    harvestLogs,
-    activities,
-  ]);
-
-  const applySnapshot = useCallback((snapshot: Snapshot) => {
-    setFields(snapshot.fields);
-    setGroups(snapshot.groups);
-    setSoilAnalyses(snapshot.soilAnalyses);
-    setIrrigationLogs(snapshot.irrigationLogs);
-    setFertilizerLogs(snapshot.fertilizerLogs);
-    setFertilizerTypes(snapshot.fertilizerTypes);
-    setProtectionLogs(snapshot.protectionLogs);
-    setSowingLogs(snapshot.sowingLogs);
-    setHarvestLogs(snapshot.harvestLogs);
-    setActivities(snapshot.activities);
-  }, []);
+    if (ready) history.record(workspace);
+  }, [ready, history, workspace]);
 
   // Stepping either way is one state change to the whole document, which the
   // save effect then writes back like any other edit. A read-only account has
   // nothing to step: its edits would never reach the server anyway.
   const undo = useCallback(() => {
     const previous = canEdit ? history.undo() : null;
-    if (!previous) return;
-    applySnapshot(previous);
-  }, [canEdit, history, applySnapshot]);
+    if (previous) setWorkspace(previous);
+  }, [canEdit, history]);
 
   const redo = useCallback(() => {
     const next = canEdit ? history.redo() : null;
-    if (!next) return;
-    applySnapshot(next);
-  }, [canEdit, history, applySnapshot]);
+    if (next) setWorkspace(next);
+  }, [canEdit, history]);
 
   // The shortcut lives here rather than on the buttons so it works wherever the
   // user is on the page, including with a module dialog open. A text box keeps
@@ -408,70 +250,34 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
 
   // One save: the current revision goes out, and the outcome tells the queue
   // what to do with anything edited in the meantime.
-  const sendSnapshot = useCallback(
-    async (snapshot: Snapshot, { urgent }: SendOptions): Promise<SaveOutcome> => {
-      // Built here rather than when the edit was made, where it would be rebuilt
-      // on every keystroke only for all but the last to be thrown away.
-      // `toStoredField` copies each field's coordinate list, which a parcel is
-      // allowed five thousand points of.
-      const payload: FieldData = {
-        ...emptyData(),
-        ...snapshot,
-        fields: snapshot.fields.map(toStoredField),
-      };
-      const body = JSON.stringify({ revision: revisionRef.current, data: payload });
-
+  const send = useCallback(
+    async (value: Workspace, options: SendOptions): Promise<SaveOutcome> => {
       setStatus("saving");
-      try {
-        const response = await fetch(ENDPOINT, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body,
-          keepalive: urgent && new Blob([body]).size < KEEPALIVE_LIMIT_BYTES,
-        });
+      const outcome = await saveDocument(value, revisionRef.current, options);
 
-        if (response.status === 401 || response.status === 403) {
-          // Signed out, or demoted to read-only, since the last write.
-          await refreshSession();
-          setError(await readError(response, t.sessionEnded));
-          setStatus("error");
-          return "failed";
-        }
-
-        if (response.status === 409) {
-          // Another session got there first. Its version wins; adopting it is
-          // better than overwriting edits this tab never saw.
-          const document = (await response.json()) as StoredDocument;
-          skipNextSaveRef.current = true;
-          applyDocument(document);
-          setReloadedFromServer(true);
-          setError(null);
-          setStatus("idle");
-          return "adopted";
-        }
-
-        if (!response.ok) {
-          throw new Error(
-            await readError(response, t.serverResponded.replace("{status}", String(response.status)))
-          );
-        }
-
-        const document = (await response.json()) as StoredDocument;
-        revisionRef.current = document.revision;
-        setError(null);
-        setStatus("idle");
-        return "saved";
-      } catch (saveError) {
-        console.error("Could not save field data:", saveError);
-        setError(saveError instanceof Error ? saveError.message : t.saveFailed);
+      if (outcome.kind === "refused" || outcome.kind === "failed") {
+        if (outcome.kind === "refused") await refreshSession();
+        setError(outcome.message);
         setStatus("error");
         return "failed";
       }
+
+      if (outcome.kind === "conflict") {
+        // Another session got there first. Its version wins; adopting it is
+        // better than overwriting edits this tab never saw.
+        adopt(outcome.document);
+        setReloadedFromServer(true);
+      } else {
+        revisionRef.current = outcome.revision;
+      }
+      setError(null);
+      setStatus("idle");
+      return outcome.kind === "conflict" ? "adopted" : "saved";
     },
-    [applyDocument, refreshSession]
+    [adopt, refreshSession]
   );
 
-  useEffect(() => saveQueue.connect(sendSnapshot), [saveQueue, sendSnapshot]);
+  useEffect(() => saveQueue.connect(send), [saveQueue, send]);
 
   // Debounced write-back. Every edit anywhere in the document lands here.
   useEffect(() => {
@@ -480,37 +286,11 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       saveQueue.clear();
       return;
     }
-    if (skipNextSaveRef.current) {
-      skipNextSaveRef.current = false;
-      return;
-    }
-    saveQueue.offer({
-      fields,
-      groups,
-      soilAnalyses,
-      irrigationLogs,
-      fertilizerLogs,
-      fertilizerTypes,
-      protectionLogs,
-      sowingLogs,
-      harvestLogs,
-      activities,
-    });
-  }, [
-    ready,
-    canEdit,
-    saveQueue,
-    fields,
-    groups,
-    soilAnalyses,
-    irrigationLogs,
-    fertilizerLogs,
-    fertilizerTypes,
-    protectionLogs,
-    sowingLogs,
-    harvestLogs,
-    activities,
-  ]);
+    // Asked once: undoing back to an adopted document is an edit like any other.
+    const adopted = adoptedRef.current;
+    adoptedRef.current = null;
+    if (workspace !== adopted) saveQueue.offer(workspace);
+  }, [ready, canEdit, saveQueue, workspace]);
 
   // Keeps a tab that is left open from falling behind: on a timer while the
   // page is visible, and at once when it is looked at again, which is when a
@@ -525,21 +305,13 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       revision: () => revisionRef.current,
       hasUnsaved: () => saveQueue.hasUnsaved(),
       fetchNewer: async (revision) => {
-        const response = await fetch(`${ENDPOINT}?since=${revision}`, { cache: "no-store" });
-        if (response.status === 204) return null;
-        if (response.status === 401) {
-          // The session ended while this tab was open; back to the guest screen.
-          await refreshSession();
-          return null;
-        }
-        if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as StoredDocument;
+        const { document, signedOut } = await documentSince(revision);
+        // The session ended while this tab was open; back to the guest screen.
+        if (signedOut) await refreshSession();
+        return document;
       },
       adopt: (document) => {
-        if (stopped) return;
-        // What is adopted came from the server and must not be written back.
-        skipNextSaveRef.current = true;
-        applyDocument(document);
+        if (!stopped) adopt(document);
       },
     });
 
@@ -555,7 +327,7 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
       window.document.removeEventListener("visibilitychange", checkIfVisible);
       window.removeEventListener("focus", checkIfVisible);
     };
-  }, [ready, saveQueue, applyDocument, refreshSession]);
+  }, [ready, saveQueue, adopt, refreshSession]);
 
   // Signing out unmounts this, and a save after that could only answer 401.
   useEffect(() => () => saveQueue.clear(), [saveQueue]);
@@ -587,12 +359,9 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   }, [saveQueue]);
 
   const retry = useCallback(() => {
-    if (ready) {
-      // A failed save is still held by the queue.
-      saveQueue.flush();
-    } else {
-      setLoadToken((token) => token + 1);
-    }
+    // A failed save is still held by the queue.
+    if (ready) saveQueue.flush();
+    else setLoadToken((token) => token + 1);
   }, [ready, saveQueue]);
 
   const dismissReloadNotice = useCallback(() => setReloadedFromServer(false), []);
@@ -600,57 +369,16 @@ export default function FieldDataProvider({ children }: { children: ReactNode })
   // What the rest of the app edits through. A read-only account gets setters
   // that do nothing: its edits are never sent, so letting them change the screen
   // would show a document that exists nowhere. The load, the adoption and undo
-  // above use the real ones.
-  const edit = settersFor(canEdit, {
-    setFields,
-    setGroups,
-    setSoilAnalyses,
-    setIrrigationLogs,
-    setFertilizerLogs,
-    setFertilizerTypes,
-    setProtectionLogs,
-    setSowingLogs,
-    setHarvestLogs,
-    setActivities,
-  });
+  // above change the state itself.
+  const data = { ...workspace, ...settersFor(canEdit, setters), canEdit };
+  const sync = { ready, status, error, reloadedFromServer, dismissReloadNotice, retry };
+  const steps = { canUndo, canRedo, undo, redo };
 
   return (
-    <FieldDataContext.Provider
-      value={{
-        ready,
-        status,
-        error,
-        reloadedFromServer,
-        canEdit,
-        dismissReloadNotice,
-        retry,
-        canUndo,
-        canRedo,
-        undo,
-        redo,
-        fields,
-        setFields: edit.setFields,
-        groups,
-        setGroups: edit.setGroups,
-        soilAnalyses,
-        setSoilAnalyses: edit.setSoilAnalyses,
-        irrigationLogs,
-        setIrrigationLogs: edit.setIrrigationLogs,
-        fertilizerLogs,
-        setFertilizerLogs: edit.setFertilizerLogs,
-        fertilizerTypes,
-        setFertilizerTypes: edit.setFertilizerTypes,
-        protectionLogs,
-        setProtectionLogs: edit.setProtectionLogs,
-        sowingLogs,
-        harvestLogs,
-        setSowingLogs: edit.setSowingLogs,
-        setHarvestLogs: edit.setHarvestLogs,
-        activities,
-        setActivities: edit.setActivities,
-      }}
-    >
-      {children}
+    <FieldDataContext.Provider value={data}>
+      <SyncContext.Provider value={sync}>
+        <HistoryContext.Provider value={steps}>{children}</HistoryContext.Provider>
+      </SyncContext.Provider>
     </FieldDataContext.Provider>
   );
 }

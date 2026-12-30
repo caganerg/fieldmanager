@@ -10,7 +10,7 @@ import { roleCanEdit } from "@/lib/auth";
 import { parseRecordDrafts } from "@/lib/record-draft";
 import { isoDay } from "@/lib/records";
 import { buildSystemPrompt } from "@/lib/server/ai-context";
-import { readDocument } from "@/lib/server/data-store";
+import { readFieldNames } from "@/lib/server/data-store";
 import {
   AiProviderError,
   askSelection,
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
     // one as raw JSON; only an editor gets them back as drafts. The fields are
     // read again rather than carried out of the prompt builder: a draft names
     // the field as it is now, after however long the model took.
-    const { fields } = await readDocument();
+    const fields = await readFieldNames();
     const parsed = parseRecordDrafts(answer.text, fields, fieldId);
     const drafts = canDraft ? parsed.drafts : [];
     // An answer that was nothing but blocks still needs a line of text: an

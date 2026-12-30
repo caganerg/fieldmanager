@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState } from "react";
 import { Check, ChevronDown, Pencil, Plus, Tags, Trash2, X } from "lucide-react";
+import { useFieldData } from "@/components/FieldDataProvider";
+import { INPUT_CLASS, without } from "@/components/RecordControls";
 import { t } from "@/lib/translations";
 import { createId } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -9,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import {
   FERTILIZER_PRESETS,
   fertilizerTypeKey,
-  type FertilizerType,
 } from "@/lib/field-data";
 
 const ICON_BUTTON =
@@ -20,9 +21,6 @@ function tidy(name: string): string {
 }
 
 interface FertilizerTypesSectionProps {
-  types: FertilizerType[];
-  setTypes: Dispatch<SetStateAction<FertilizerType[]>>;
-  canEdit: boolean;
   /** Lets the form follow a type it had picked when that type is renamed. */
   onRenamed: (from: string, to: string) => void;
 }
@@ -33,12 +31,8 @@ interface FertilizerTypesSectionProps {
  * A record keeps the name it was written with, so none of that rewrites what
  * was applied in the past.
  */
-export default function FertilizerTypesSection({
-  types,
-  setTypes,
-  canEdit,
-  onRenamed,
-}: FertilizerTypesSectionProps) {
+export default function FertilizerTypesSection({ onRenamed }: FertilizerTypesSectionProps) {
+  const { fertilizerTypes: types, setFertilizerTypes: setTypes, canEdit } = useFieldData();
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
@@ -184,9 +178,7 @@ export default function FertilizerTypesSection({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            setTypes((prev) => prev.filter((entry) => entry.id !== type.id))
-                          }
+                          onClick={() => setTypes(without(type.id))}
                           title={t.fertilizer.typesDelete}
                           aria-label={t.fertilizer.typesDelete}
                           className={`${ICON_BUTTON} hover:text-rose-500 dark:hover:text-rose-400`}
@@ -209,7 +201,7 @@ export default function FertilizerTypesSection({
                 maxLength={128}
                 aria-label={t.fertilizer.newTypeLabel}
                 placeholder={t.fertilizer.newTypePlaceholder}
-                className="h-8 text-xs bg-white dark:bg-zinc-900"
+                className={INPUT_CLASS}
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
               />

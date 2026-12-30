@@ -1,4 +1,3 @@
-import { formatWeight, formatYield } from "@/lib/harvest";
 import {
   MAX_ID,
   compareDays,
@@ -65,7 +64,6 @@ const MAX_NAME = 128;
 const MAX_LOT = 64;
 const MAX_AREA_SQM = 1e9;
 const MAX_SEED_KG = 1e10;
-const LOCALE = "tr-TR";
 
 export function sanitizeSowingLogs(value: unknown): SowingLog[] {
   return sanitizeRecords(value, (source, id) => ({
@@ -125,20 +123,6 @@ export function seedRate({
   if (!(germinationPercent > 0) || germinationPercent > 100) return null;
   const viable = (purityPercent / 100) * (germinationPercent / 100);
   return (seedsPerSqm * thousandGrainG) / 1000 / viable;
-}
-
-// Vegetable seed is sown in grams per decare, where one decimal of a kilogram
-// is most of the figure.
-const SMALL_KG = 10;
-
-export function formatSeedKg(kg: number): string {
-  if (kg >= SMALL_KG) return formatWeight(kg);
-  return `${kg.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} kg`;
-}
-
-export function formatSeedRate(kgPerDecare: number): string {
-  if (kgPerDecare >= SMALL_KG) return formatYield(kgPerDecare);
-  return `${kgPerDecare.toLocaleString(LOCALE, { maximumFractionDigits: 3 })} ${t.harvest.yieldUnit}`;
 }
 
 // Longer than any winter cereal stands, shorter than two seasons.

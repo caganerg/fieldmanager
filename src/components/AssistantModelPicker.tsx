@@ -7,7 +7,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { AI_EFFORTS, type AiEffort, type AiProvider } from "@/lib/ai";
 import { t } from "@/lib/translations";
 import { SELECT_CLASS } from "@/components/RecordControls";
-import { useAssistantModels, useAssistantSettings } from "@/lib/use-assistant-settings";
+import {
+  useAssistantModels,
+  useAssistantSettings,
+  type AssistantChoice,
+} from "@/lib/use-assistant-settings";
 
 // One select carries both halves of a choice. Model names hold colons and
 // slashes but never a line break, so that is what separates them.
@@ -52,16 +56,15 @@ export default function AssistantModelPicker() {
   const effort: AiEffort = active?.effort ?? "default";
   const modelValue = chosen && active ? encode(active.provider, active.model) : DEFAULT_VALUE;
 
-  const apply = async (next: { provider: AiProvider | null; model: string; effort: AiEffort }) => {
+  const apply = async (next: AssistantChoice) => {
     setSaving(true);
     setSaveError(null);
-    try {
-      await save(next);
-    } catch (error) {
-      setSaveError(error instanceof Error ? error.message : t.assistant.modelSaveFailed);
-    } finally {
-      setSaving(false);
-    }
+    const error = await save(next).then(
+      () => null,
+      (reason: unknown) => (reason instanceof Error ? reason.message : t.assistant.modelSaveFailed)
+    );
+    setSaveError(error);
+    setSaving(false);
   };
 
   const onModel = (value: string) => {
@@ -170,7 +173,7 @@ export default function AssistantModelPicker() {
               {t.assistant.effortOllamaSlow}
             </p>
           )}
-                    {loading && (
+          {loading && (
             <p className="flex items-center gap-1.5 text-[11px] text-zinc-400">
               <Loader2 className="w-3 h-3 animate-spin" />
               {t.assistant.modelsLoading}

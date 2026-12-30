@@ -120,6 +120,13 @@ export function validatePassword(value: string): string | null {
   return null;
 }
 
+/** An assignment out of a request; one that is not a list is every field. */
+export function readAssignedFields(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [ALL_FIELDS];
+  return value.filter((id): id is string => typeof id === "string");
+}
+
 export function isAccountRole(value: unknown): value is AccountRole {
   return typeof value === "string" && (ACCOUNT_ROLES as readonly string[]).includes(value);
 }

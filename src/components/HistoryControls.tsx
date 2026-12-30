@@ -2,7 +2,8 @@
 
 import { Redo2, Undo2 } from "lucide-react";
 
-import { useFieldData } from "@/components/FieldDataProvider";
+import { useAuth } from "@/components/AuthProvider";
+import { useDocumentHistory } from "@/components/FieldDataProvider";
 import { t } from "@/lib/translations";
 
 /**
@@ -16,9 +17,10 @@ import { t } from "@/lib/translations";
  * Nothing is drawn for a read-only account: a step it took could not be saved.
  */
 export default function HistoryControls() {
-  const { canEdit, canUndo, canRedo, undo, redo } = useFieldData();
+  const { user } = useAuth();
+  const { canUndo, canRedo, undo, redo } = useDocumentHistory();
 
-  if (!canEdit) return null;
+  if (!user?.canEdit) return null;
 
   const buttonClass =
     "flex items-center justify-center w-8 h-8 transition-colors text-zinc-600 dark:text-zinc-300 " +

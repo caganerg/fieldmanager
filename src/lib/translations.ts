@@ -7,7 +7,6 @@ export const t = {
   weatherFeature: "Hava durumu",
   startBtn: "Başla",
 
-  loadingMap: "Harita yükleniyor…",
   fieldsAndGroups: "Tarlalar ve gruplar",
   addNewGroup: "Yeni grup ekle",
   groupName: "Grup adı",
@@ -160,6 +159,8 @@ export const t = {
   featuresBtn: "Araçlar",
   featuresTitle: "Tarım araçları ve modüller",
   closeBtn: "Kapat",
+  dashboardUnavailable: "Uygulama yüklenemedi. Bağlantınızı kontrol edip sayfayı yenileyin.",
+  reloadPage: "Sayfayı yenile",
 
   featureWeather: "Hava durumu",
   featureWeatherDesc: "Anlık koşullar, yağış ve 5 günlük tahmin",
@@ -194,11 +195,14 @@ export const t = {
   pinToPanel: "Panele sabitle",
   unpinFromPanel: "Sabitlemeyi kaldır",
 
-  // Shared by every module dialog that picks a field to record against.
+  // Shared by the modules that record something against a field.
   logField: "Tarla",
   logNoFields: "Henüz tarla yok",
   logPickField: "Tarla seçin",
   logNeedsPick: "Bu kaydın hangi tarlaya ait olduğunu seçin.",
+  logNeedsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
+  logShowMore: "{n} kayıt daha göster",
+  wholeField: "Tüm tarla",
 
   // The assistant, reachable from the tool bar and from the modules
   assistant: {
@@ -268,7 +272,6 @@ export const t = {
   // Crop protection module
   protection: {
     addTitle: "Uygulama kaydı",
-    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsAgent: "Kaydetmeden önce uygulanan ürünü girin.",
     save: "Kaydı ekle",
     delete: "Kaydı sil",
@@ -336,7 +339,6 @@ export const t = {
     save: "Kaydı ekle",
     historyTitle: "Son gübreleme kayıtları",
     empty: "Henüz gübreleme kaydı yok.",
-    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsAmount: "Dozu sıfırdan büyük bir sayı olarak girin.",
     needsDate: "Uygulama tarihini girin.",
     delete: "Kaydı sil",
@@ -353,7 +355,6 @@ export const t = {
   irrigation: {
     addTitle: "Sulama kaydı",
     area: "Sulanan alan (m²)",
-    wholeField: "Tüm tarla",
     areaHint: "tarlanın",
     water: "Kullanılan su (m³)",
     waterOptional: "isteğe bağlı",
@@ -368,7 +369,6 @@ export const t = {
     scheduleTitle: "Yaklaşan sulamalar",
     historyTitle: "Sulama geçmişi",
     empty: "Bu tarla için henüz sulama kaydı yok.",
-    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsArea: "Sulanan alanı metrekare olarak girin.",
     nextBeforeDate: "Sonraki sulama bu tarihten önce olamaz.",
     delete: "Kaydı sil",
@@ -397,7 +397,6 @@ export const t = {
     crop: "Ürün",
     cropPlaceholder: "Örn. Buğday",
     area: "Hasat edilen alan (m²)",
-    wholeField: "Tüm tarla",
     modeLabel: "Girilen miktar",
     modes: {
       perDecare: "Dekar başına (kg/da)",
@@ -422,7 +421,6 @@ export const t = {
     historyTitle: "Hasat geçmişi",
     farmTitle: "Tarlalara göre son verim",
     empty: "Bu tarla için henüz hasat kaydı yok.",
-    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsDate: "Hasat tarihini girin.",
     needsArea: "Hasat edilen alanı metrekare olarak girin.",
     needsAmount: "Alınan ürünü girin.",
@@ -483,7 +481,6 @@ export const t = {
     searchTitle: "Parti veya çeşit ara",
     searchPlaceholder: "Tüm tarlalarda parti no, çeşit, ürün veya tarla adı",
     searchEmpty: "Eşleşen ekim kaydı yok.",
-    needsField: "Kayıt eklemeden önce haritada bir tarla çizin.",
     needsCrop: "Ekilen ürünü girin.",
     needsDate: "Ekim tarihini girin.",
     needsArea: "Ekilen alanı metrekare olarak girin.",
@@ -495,7 +492,6 @@ export const t = {
     latestTitle: "Son analiz",
     historyTitle: "Analiz geçmişi",
     empty: "Bu tarla için henüz toprak analizi kaydı yok.",
-    needsField: "Analiz eklemeden önce haritada bir tarla çizin.",
     needsValue: "Kaydetmeden önce en az bir ölçüm girin.",
     save: "Analizi kaydet",
     delete: "Analizi sil",
@@ -538,7 +534,19 @@ export const t = {
     rolesTab: "Roller ve erişim",
     activityTab: "İşlemler",
     search: "Kişi veya rol ara…",
+    clearSearch: "Aramayı temizle",
     allRoles: "Tüm roller",
+    you: "Siz",
+    name: "Ad soyad",
+    namePlaceholder: "Örn. Ayşe Yılmaz",
+    email: "E-posta",
+    phone: "Telefon",
+    role: "Rol",
+    assignedFields: "Atanan tarlalar",
+    noFields: "Haritaya henüz tarla eklenmedi.",
+    username: "Kullanıcı adı",
+    usernamePlaceholder: "yok",
+    passwordPlaceholder: "değiştirmek istemiyorsanız boş bırakın",
     allFields: "Tüm tarlalar",
     fieldCount: "{n} tarla",
     signsInAs: "Giriş adı: @{username}",
@@ -557,6 +565,8 @@ export const t = {
     saveChanges: "Değişiklikleri kaydet",
     recentActivity: "Son işlemler",
     clearActivity: "İşlem günlüğünü temizle",
+    clear: "Temizle",
+    refresh: "Yenile",
     confirmRemove: "\"{name}\" ekipten çıkarılsın mı? Bu işlem geri alınamaz.",
     // Shown after the change and, from the team panel, written to the activity log.
     personAdded: "\"{name}\" ekibe eklendi",

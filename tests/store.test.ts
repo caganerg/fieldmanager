@@ -123,8 +123,7 @@ test("a fresh database reads as an empty document at revision 0", async () => {
 
 test("a document comes back exactly as it was sanitised, arrays in order", async () => {
   const result = await saveData(farm(), 0);
-  expect(result.ok).toBe(true);
-  expect(result.document.revision).toBe(1);
+  expect(result).toEqual({ ok: true, revision: 1 });
 
   const stored: Partial<StoredDocument> = await readDocument();
   delete stored.version;
@@ -148,7 +147,8 @@ test("order comes from position, not from when a row was written", async () => {
 
 test("a save replaces records rather than adding to them", async () => {
   await saveData(farm(), 0);
-  const { document } = await saveData({ ...farm(), fields: [], irrigationLogs: [] }, 1);
+  await saveData({ ...farm(), fields: [], irrigationLogs: [] }, 1);
+  const document = await readDocument();
   expect(document.fields).toEqual([]);
   expect(document.irrigationLogs).toEqual([]);
   expect(document.groups).toHaveLength(2);
@@ -157,7 +157,7 @@ test("a save replaces records rather than adding to them", async () => {
 test("a stale revision writes nothing and hands back the current document", async () => {
   await saveData(farm(), 0);
   const stale = await saveData({ ...emptyData(), groups: [{ id: "lost", name: "Lost" }] }, 0);
-  expect(stale.ok).toBe(false);
+  if (stale.ok) throw new Error("a stale save was taken");
   expect(stale.document.revision).toBe(1);
   expect(stale.document.groups.map((group) => group.id)).toEqual(["g2", "g1"]);
   expect((await readDocument()).revision).toBe(1);
@@ -185,8 +185,8 @@ test("a save with a slice left out is refused, and erases nothing", async () => 
 
 test("emptying a slice on purpose is still a save", async () => {
   await saveData(farm(), 0);
-  const { ok, document } = await saveData(emptyData(), 1);
-  expect(ok).toBe(true);
+  expect((await saveData(emptyData(), 1)).ok).toBe(true);
+  const document = await readDocument();
   expect(document.fields).toEqual([]);
   expect(document.revision).toBe(2);
 });
@@ -202,7 +202,7 @@ test("of concurrent saves from one revision, exactly one wins", async () => {
 });
 
 test("a repeated id costs the repeat, not the save", async () => {
-  const { ok, document } = await saveData(
+  const { ok } = await saveData(
     {
       ...emptyData(),
       groups: [{ id: "same", name: "First" }, { id: "same", name: "Second" }, { id: "b", name: "" }],
@@ -210,7 +210,83 @@ test("a repeated id costs the repeat, not the save", async () => {
     0
   );
   expect(ok).toBe(true);
-  expect(document.groups).toEqual([{ id: "same", name: "First" }, { id: "b", name: "" }]);
+  expect((await readDocument()).groups).toEqual([{ id: "same", name: "First" }, { id: "b", name: "" }]);
+});
+
+/** Leaves a mark a rewrite of the groups would remove, from outside the app. */
+function markGroups(revision?: number) {
+  const outside = new Database(path.join(directory, "fieldmanager.db"));
+  outside.run("UPDATE field_groups SET name = 'marked'");
+  if (revision !== undefined) outside.run(`UPDATE document SET revision = ${revision}`);
+  outside.close();
+}
+const groupNames = async () => (await readDocument()).groups.map((group) => group.name);
+
+test("a save writes the slices that changed and leaves the others alone", async () => {
+  await saveData(farm(), 0);
+  const outside = new Database(path.join(directory, "fieldmanager.db"));
+  outside.run("CREATE TABLE cleared (slice TEXT)");
+  for (const table of ["field_groups", "irrigation_logs"]) {
+    outside.run(
+      `CREATE TRIGGER t_${table} AFTER DELETE ON ${table} BEGIN INSERT INTO cleared VALUES ('${table}'); END`
+    );
+  }
+  const cleared = () =>
+    (outside.query("SELECT DISTINCT slice FROM cleared ORDER BY slice").all() as { slice: string }[])
+      .map((row) => row.slice);
+  // Setting this up was somebody else's write, so the first save after it
+  // trusts nothing and rewrites both.
+  await saveData(farm(), 1);
+  expect(cleared()).toEqual(["field_groups", "irrigation_logs"]);
+  const before = outside.query("SELECT count(*) AS n FROM cleared WHERE slice = 'field_groups'");
+  const { n } = before.get() as { n: number };
+
+  const edited = farm();
+  edited.irrigationLogs[0].waterM3 = 35;
+  edited.fields[0].coordinates = [...square].reverse();
+  expect(await saveData(edited, 2)).toEqual({ ok: true, revision: 3 });
+  expect(before.get()).toEqual({ n });
+  outside.close();
+
+  const document = await readDocument();
+  expect(document.irrigationLogs[0].waterM3).toBe(35);
+  expect(document.fields[0].coordinates[0]).toEqual([38.8, 35.5]);
+  expect(document.groups).toEqual(sanitizeData(farm()).groups);
+});
+
+test("a write from outside that keeps the revision is not mistaken for the last save", async () => {
+  await saveData(farm(), 0);
+  markGroups();
+  expect((await saveData(farm(), 1)).ok).toBe(true);
+  expect(await groupNames()).toEqual(["Second id, first place", "North"]);
+});
+
+test("a save that follows somebody else's writes every slice", async () => {
+  // Another process wrote in between, so what this one last wrote says nothing
+  // about what is stored now.
+  await saveData(farm(), 0);
+  markGroups(2);
+  expect((await saveData(farm(), 2)).ok).toBe(true);
+  expect(await groupNames()).toEqual(["Second id, first place", "North"]);
+});
+
+test("a save that could not be finished is not taken for one that was", async () => {
+  await saveData(farm(), 0);
+  const outside = new Database(path.join(directory, "fieldmanager.db"));
+  outside.run(
+    "CREATE TRIGGER refuse BEFORE INSERT ON activities BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+  );
+  const renamed = { ...farm(), groups: [{ id: "g1", name: "Renamed" }], activities: [] };
+  await expect(
+    saveData({ ...renamed, activities: farm().activities.slice(1) }, 1)
+  ).rejects.toThrow("disk full");
+  outside.run("DROP TRIGGER refuse");
+  outside.close();
+  expect(await groupNames()).toEqual(["Second id, first place", "North"]);
+
+  // The same groups again: they were never stored, so they are not skipped.
+  expect(await saveData(renamed, 1)).toEqual({ ok: true, revision: 2 });
+  expect(await groupNames()).toEqual(["Renamed"]);
 });
 
 test("a database from before fertilisation records carried a field id gains one", async () => {

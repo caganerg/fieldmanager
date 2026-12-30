@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 
 import {
-  ALL_FIELDS,
   isAccountRole,
   normalizeUsername,
+  readAssignedFields,
   validatePassword,
   validateUsername,
   type AccountRole,
@@ -35,12 +35,6 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return storeFailure(error);
   }
-}
-
-function readAssignedFields(value: unknown): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) return [ALL_FIELDS];
-  return value.filter((id): id is string => typeof id === "string");
 }
 
 /**

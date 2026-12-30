@@ -1,201 +1,68 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import {
-  ChevronDown,
-  Clock,
-  Edit,
-  KeyRound,
-  Layers,
-  Loader2,
-  LogOut,
-  Mail,
-  MapPin,
-  Plus,
-  RotateCcw,
-  Search,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  MessageSquareText,
-  Trash2,
-  UserCheck,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ShieldAlert } from "lucide-react";
 
-import { useAuth } from "@/components/AuthProvider";
+import TeamPanel from "@/components/TeamPanel";
 import AccountDialog from "@/components/AccountDialog";
 import ChangePasswordDialog from "@/components/ChangePasswordDialog";
-import { type FieldPolygon } from "@/components/Map";
-import {
-  ACCOUNT_ROLES,
-  ROLE_ACCESS,
-  ROLE_BADGES,
-  ROLE_COLORS,
-  ROLE_DESCRIPTIONS,
-  ROLE_SHORT_TITLES,
-  ROLE_TITLES,
-  hasAllFields,
-  initialsFor,
-  type AccountRole,
-  type PublicAccount,
-} from "@/lib/auth";
-import { type ActivityItem } from "@/lib/team";
+import { useAuth } from "@/components/AuthProvider";
+import { useFieldData } from "@/components/FieldDataProvider";
+import { Avatar, personName } from "@/components/Person";
+import { ROLE_SHORT_TITLES, type PublicAccount } from "@/lib/auth";
 import { t } from "@/lib/translations";
-import { useAccounts } from "@/lib/use-accounts";
+import { useFarmActions } from "@/lib/use-farm-actions";
 import { useNotice } from "@/lib/use-notice";
 
+
 /**
- * The team panel in the header: who is on this farm, what each role may do, and
- * what has happened lately.
+ * Who is signed in, at the end of the header, and the team panel under it.
  *
- * The list it shows is the account list — one record per person, profile and
- * sign-in together — read through `useAccounts`, the same hook the Users page
- * uses. There used to be a second, browser-only team list here with its own
- * add/edit forms and a "switch user" button that only pretended to change who
- * you were; that is gone. Who you are is the session, and it is shown at the
- * top of this panel.
+ * The two dialogs the panel opens are mounted here, beside it: they are drawn
+ * over the whole page, so a press inside one is a press outside the panel.
  */
-
-interface UsersMenuProps {
-  fields?: FieldPolygon[];
-  activities?: ActivityItem[];
-  onAddActivity?: (action: string, type?: ActivityItem["type"]) => void;
-  onClearActivities?: () => void;
-}
-
-function formatRelativeTime(timestamp: number): string {
-  const now = Date.now();
-  const diffSec = Math.floor((now - timestamp) / 1000);
-
-  if (diffSec < 45) return t.activity.justNow;
-  if (diffSec < 3600) return t.activity.minutesAgo.replace("{n}", String(Math.max(1, Math.floor(diffSec / 60))));
-  if (diffSec < 86400) return t.activity.hoursAgo.replace("{n}", String(Math.floor(diffSec / 3600)));
-  if (diffSec < 172800) return t.activity.yesterday;
-  return new Date(timestamp).toLocaleDateString("tr-TR", { month: "short", day: "numeric" });
-}
-
-const ROLE_CARD_STYLES: Record<AccountRole, { box: string; title: string; pill: string; icon: typeof ShieldCheck }> = {
-  admin: {
-    box: "border-brand-200 dark:border-brand-800/60 bg-brand-50/40 dark:bg-brand-950/20",
-    title: "text-brand-800 dark:text-brand-300",
-    pill: "bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300",
-    icon: ShieldCheck,
-  },
-  agronomist: {
-    box: "border-brand-200 dark:border-brand-800/60 bg-brand-50/40 dark:bg-brand-950/20",
-    title: "text-brand-800 dark:text-brand-300",
-    pill: "bg-brand-100 dark:bg-brand-900/60 text-brand-700 dark:text-brand-300",
-    icon: Layers,
-  },
-  operator: {
-    box: "border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20",
-    title: "text-amber-800 dark:text-amber-300",
-    pill: "bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300",
-    icon: UserCheck,
-  },
-  viewer: {
-    box: "border-zinc-200 dark:border-zinc-800/60 bg-zinc-50/40 dark:bg-zinc-950/20",
-    title: "text-zinc-800 dark:text-zinc-300",
-    pill: "bg-zinc-100 dark:bg-zinc-900/60 text-zinc-700 dark:text-zinc-300",
-    icon: Shield,
-  },
-};
-
-function activityIcon(type?: ActivityItem["type"]) {
-  switch (type) {
-    case "field_add":
-      return { icon: Plus, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
-    case "field_delete":
-    case "group_delete":
-      return { icon: Trash2, color: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60" };
-    case "field_edit":
-      return { icon: Edit, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
-    case "group_add":
-      return { icon: Layers, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60" };
-    case "user_add":
-      return { icon: UserPlus, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
-    case "user_edit":
-      return { icon: UserCheck, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
-    case "import":
-      return { icon: MapPin, color: "text-zinc-600 bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/60" };
-    default:
-      return { icon: ShieldCheck, color: "text-brand-600 bg-brand-50 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60" };
-  }
-}
-
-export default function UsersMenu({
-  fields = [],
-  activities = [],
-  onAddActivity,
-  onClearActivities,
-}: UsersMenuProps) {
-  const { user, logout } = useAuth();
-  const { accounts, isLoading, error } = useAccounts();
+export default function UsersMenu() {
+  const { user } = useAuth();
+  const { fields } = useFieldData();
+  const { log } = useFarmActions();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"team" | "roles" | "activity">("team");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | AccountRole>("all");
+  const [dialog, setDialog] = useState<"account" | "password" | null>(null);
+  // Null adds somebody new. Kept after closing, for the dialog to close on.
   const [editing, setEditing] = useState<PublicAccount | null>(null);
-  const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
-  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
-  const { message: toastMessage, show: showToast, dismiss: dismissToast } = useNotice();
+  const notice = useNotice();
 
   const menuRef = useRef<HTMLDivElement>(null);
-  const isAdmin = user?.isAdmin === true;
-
+  // Not while a dialog is up, or using it would close the panel behind it, and
+  // with it the message saying what was changed.
+  const isFrontmost = isOpen && dialog === null;
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen]);
+    if (!isFrontmost) return;
+    const handlePress = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    document.addEventListener("mousedown", handlePress);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePress);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [isFrontmost]);
 
-  const filtered = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return accounts.filter((account) => {
-      const matchesQuery =
-        query === "" ||
-        account.name.toLowerCase().includes(query) ||
-        account.email.toLowerCase().includes(query) ||
-        account.username.toLowerCase().includes(query) ||
-        ROLE_TITLES[account.role].toLowerCase().includes(query);
-      const matchesRole = roleFilter === "all" || account.role === roleFilter;
-      return matchesQuery && matchesRole;
-    });
-  }, [accounts, searchQuery, roleFilter]);
+  if (!user) return null;
 
-  const roleCounts = useMemo(() => {
-    const counts = { admin: 0, agronomist: 0, operator: 0, viewer: 0 } as Record<AccountRole, number>;
-    for (const account of accounts) counts[account.role] += 1;
-    return counts;
-  }, [accounts]);
-
-  const openAdd = () => {
-    setEditing(null);
-    setIsAccountDialogOpen(true);
+  const closeDialog = (open: boolean) => {
+    if (!open) setDialog(null);
   };
-
-  const openEdit = (account: PublicAccount) => {
-    setEditing(account);
-    setIsAccountDialogOpen(true);
-  };
-
-  const currentInitials = initialsFor({ name: user?.name, username: user?.username });
-  const currentColor = user ? ROLE_COLORS[user.role] : "bg-brand-600 text-white";
 
   return (
     <div className="relative" ref={menuRef}>
-      {/* Top Bar Trigger Button — the signed-in account. */}
       <button
         onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
         className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg border text-sm font-medium transition-all shadow-xs cursor-pointer ${
           isOpen
             ? "bg-zinc-100 border-zinc-300 text-zinc-900 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-100 ring-2 ring-brand-500/20"
@@ -203,26 +70,20 @@ export default function UsersMenu({
         }`}
         title={t.usersTitle}
       >
-        <div className="relative flex items-center justify-center">
-          <div
-            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow-xs ${currentColor}`}
-          >
-            {currentInitials}
-          </div>
-          {user?.mustChangePassword && (
+        <span className="relative">
+          <Avatar person={user} size="xs" />
+          {user.mustChangePassword && (
             <ShieldAlert className="absolute -top-1.5 -right-1.5 w-3 h-3 text-amber-500" />
           )}
-        </div>
-
-        <div className="flex-col text-left leading-tight hidden @4xl:flex">
+        </span>
+        <span className="flex-col text-left leading-tight hidden @4xl:flex">
           <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate max-w-[110px]">
-            {user?.name || user?.username}
+            {personName(user)}
           </span>
           <span className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate max-w-[110px]">
-            {user ? ROLE_SHORT_TITLES[user.role] : ""}
+            {ROLE_SHORT_TITLES[user.role]}
           </span>
-        </div>
-
+        </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 ${
             isOpen ? "rotate-180 text-zinc-700 dark:text-zinc-200" : ""
@@ -231,370 +92,30 @@ export default function UsersMenu({
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 mt-2 w-[340px] sm:w-[410px] rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 p-4 shadow-2xl z-50 animate-in fade-in-0 zoom-in-95 duration-150">
-          {/* Header: the session, and the ways out of it. */}
-          <div className="p-3 rounded-xl bg-gradient-to-br from-zinc-50 to-brand-50/40 dark:from-zinc-800/70 dark:to-brand-950/20 border border-zinc-200/70 dark:border-zinc-700/60 mb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shadow-sm ${currentColor}`}
-                >
-                  {currentInitials}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                      {user?.name || user?.username}
-                    </h4>
-                    {user && (
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${ROLE_BADGES[user.role]}`}
-                      >
-                        {ROLE_SHORT_TITLES[user.role]}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate flex items-center gap-1 mt-0.5">
-                    <Mail className="w-3 h-3 opacity-70" />
-                    {user?.email || `@${user?.username}`}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setIsOpen(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-700/50 transition-colors"
-                title={t.closeBtn}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {user?.mustChangePassword && (
-              <button
-                onClick={() => setIsPasswordOpen(true)}
-                className="mt-2.5 w-full flex items-center gap-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 px-2 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
-              >
-                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                <span className="flex-1 text-left">{t.changePasswordPrompt}</span>
-              </button>
-            )}
-
-            <div className="mt-2.5 pt-2.5 border-t border-zinc-200/60 dark:border-zinc-700/50 flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1 text-brand-600 dark:text-brand-400 font-medium">
-                <MessageSquareText className="w-3.5 h-3.5" />
-                {t.activeUser}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setIsPasswordOpen(true)}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer"
-                  title={t.changePasswordBtn}
-                >
-                  <KeyRound className="w-3 h-3" />
-                  {t.changePasswordBtn}
-                </button>
-                <button
-                  onClick={() => logout()}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md text-zinc-600 dark:text-zinc-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                  title={t.signOutBtn}
-                >
-                  <LogOut className="w-3 h-3" />
-                  {t.signOutBtn}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl mb-3 border border-zinc-200/60 dark:border-zinc-700/50 text-xs font-medium">
-            {([
-              { id: "team", label: t.team.tab.replace("{n}", String(accounts.length)), icon: Users },
-              { id: "roles", label: t.team.rolesTab, icon: Shield },
-              {
-                id: "activity",
-                label: `${t.team.activityTab}${activities.length > 0 ? ` (${activities.length})` : ""}`,
-                icon: Clock,
-              },
-            ] as const).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                  activeTab === tab.id
-                    ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs font-semibold"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                }`}
-              >
-                <tab.icon className="w-3.5 h-3.5" />
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* TAB 1: the people */}
-          {activeTab === "team" && (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder={t.team.search}
-                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-lg text-xs outline-none focus:ring-1 focus:ring-brand-500 dark:focus:ring-brand-400 text-zinc-800 dark:text-zinc-200"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <select
-                  value={roleFilter}
-                  onChange={(event) => setRoleFilter(event.target.value as "all" | AccountRole)}
-                  className="py-1.5 px-2 bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700/80 rounded-lg text-xs outline-none text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                >
-                  <option value="all">{t.team.allRoles}</option>
-                  {ACCOUNT_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {ROLE_SHORT_TITLES[role]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="max-h-[260px] overflow-y-auto space-y-1.5 pr-0.5">
-                {isLoading && accounts.length === 0 ? (
-                  <div className="flex items-center justify-center py-6 text-zinc-400">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  </div>
-                ) : error ? (
-                  <div className="text-center py-6 text-xs text-rose-600 dark:text-rose-400">
-                    {error}
-                  </div>
-                ) : filtered.length === 0 ? (
-                  <div className="text-center py-6 text-zinc-400 text-xs">
-                    {t.team.noMatch}
-                  </div>
-                ) : (
-                  filtered.map((account) => {
-                    const isMe = account.id === user?.id;
-                    const canEditRow = isAdmin || isMe;
-                    return (
-                      <div
-                        key={account.id}
-                        className={`group flex items-center justify-between p-2 rounded-xl border transition-all ${
-                          isMe
-                            ? "bg-brand-50/50 dark:bg-brand-950/30 border-brand-200 dark:border-brand-800/70 shadow-xs"
-                            : "bg-white dark:bg-zinc-800/40 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ${
-                              ROLE_COLORS[account.role]
-                            }`}
-                          >
-                            {initialsFor(account)}
-                          </div>
-
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-100 truncate">
-                                {account.name || account.username}
-                              </span>
-                              {isMe && (
-                                <span className="text-[9px] font-semibold text-brand-700 bg-brand-100 dark:bg-brand-900/60 dark:text-brand-300 px-1.5 rounded">
-                                  Siz
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                              <span
-                                className={`text-[10px] font-medium px-1.5 rounded border ${ROLE_BADGES[account.role]}`}
-                              >
-                                {ROLE_SHORT_TITLES[account.role]}
-                              </span>
-                              <span className="truncate text-[10px] text-zinc-400">
-                                {hasAllFields(account)
-                                  ? t.team.allFields
-                                  : t.team.fieldCount.replace("{n}", String(account.assignedFieldIds.length))}
-                              </span>
-                              {/* Whether this person can get in at all is part
-                                  of the same row now, not a separate list. */}
-                              <span
-                                className={`flex items-center gap-0.5 text-[10px] ${
-                                  account.hasLogin
-                                    ? "text-zinc-400"
-                                    : "text-amber-600 dark:text-amber-400"
-                                }`}
-                                title={
-                                  account.hasLogin
-                                    ? t.team.signsInAs.replace("{username}", account.username)
-                                    : t.team.noSignIn
-                                }
-                              >
-                                <KeyRound className="w-3 h-3" />
-                                {account.hasLogin ? `@${account.username}` : t.noLoginBadge}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {canEditRow && (
-                          <button
-                            onClick={() => openEdit(account)}
-                            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700/60 rounded-md transition-colors cursor-pointer"
-                            title={isMe && !isAdmin ? t.team.editProfile : t.team.editPermissions}
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {isAdmin && (
-                <button
-                  onClick={openAdd}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-primary hover:bg-primary/90 active:scale-[0.99] text-primary-foreground rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{t.team.addPerson}</span>
-                </button>
-              )}
-
-              <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400 text-center px-1">
-                {t.teamNotice}{" "}
-                <Link
-                  href="/users"
-                  className="font-medium text-brand-600 dark:text-brand-400 hover:underline"
-                >
-                  {t.manageUsersBtn}
-                </Link>
-              </p>
-            </div>
-          )}
-
-          {/* TAB 2: what each role may actually do */}
-          {activeTab === "roles" && (
-            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
-              {ACCOUNT_ROLES.map((role) => {
-                const style = ROLE_CARD_STYLES[role];
-                const Icon = style.icon;
-                return (
-                  <div key={role} className={`p-2.5 rounded-xl border ${style.box}`}>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className={`text-xs font-bold flex items-center gap-1.5 ${style.title}`}>
-                        <Icon className="w-3.5 h-3.5" />
-                        {ROLE_TITLES[role]}
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${style.pill}`}
-                      >
-                        {t.team.personCount.replace("{n}", String(roleCounts[role]))}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                      {ROLE_DESCRIPTIONS[role]}
-                    </p>
-                    <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                      {ROLE_ACCESS[role]}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* TAB 3: Activity Log */}
-          {activeTab === "activity" && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1 text-[11px] text-zinc-500">
-                <span>{t.team.recentActivity}</span>
-                {activities.length > 0 && onClearActivities && (
-                  <button
-                    onClick={onClearActivities}
-                    className="flex items-center gap-1 text-[10px] text-zinc-400 hover:text-rose-600 transition-colors cursor-pointer"
-                    title={t.team.clearActivity}
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Temizle
-                  </button>
-                )}
-              </div>
-
-              <div className="max-h-[270px] overflow-y-auto space-y-1.5 pr-0.5">
-                {activities.length === 0 ? (
-                  <div className="text-center py-8 text-zinc-400 text-xs">
-                    {t.team.activityEmpty}
-                  </div>
-                ) : (
-                  activities.map((act) => {
-                    const { icon: Icon, color } = activityIcon(act.type);
-                    return (
-                      <div
-                        key={act.id}
-                        className="flex items-start gap-2.5 p-2 rounded-xl border border-zinc-200/70 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30"
-                      >
-                        <div className={`p-1.5 rounded-lg shrink-0 border ${color}`}>
-                          <Icon className="w-3.5 h-3.5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
-                              {act.user}
-                            </span>
-                            <span className="text-[10px] text-zinc-400 whitespace-nowrap">
-                              {formatRelativeTime(act.timestamp)}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 leading-snug">
-                            {act.action}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {toastMessage && (
-            <div className="mt-3 p-2 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[11px] font-medium rounded-lg flex items-center justify-between animate-in fade-in duration-150">
-              <span>{toastMessage}</span>
-              <button
-                onClick={dismissToast}
-                className="text-zinc-400 hover:text-white dark:hover:text-zinc-900 cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-        </div>
+        <TeamPanel
+          user={user}
+          notice={notice.message}
+          onDismissNotice={notice.dismiss}
+          onClose={() => setIsOpen(false)}
+          onChangePassword={() => setDialog("password")}
+          onEditPerson={(account) => {
+            setEditing(account);
+            setDialog("account");
+          }}
+        />
       )}
 
       <AccountDialog
-        open={isAccountDialogOpen}
-        onOpenChange={setIsAccountDialogOpen}
+        open={dialog === "account"}
+        onOpenChange={closeDialog}
         account={editing}
-        fields={fields.map((field) => ({ id: field.id, name: field.name }))}
+        fields={fields}
         onDone={(message) => {
-          showToast(message);
-          onAddActivity?.(message, editing ? "user_edit" : "user_add");
+          notice.show(message);
+          log(message, editing ? "user_edit" : "user_add");
         }}
       />
-
-      <ChangePasswordDialog open={isPasswordOpen} onOpenChange={setIsPasswordOpen} />
+      <ChangePasswordDialog open={dialog === "password"} onOpenChange={closeDialog} />
     </div>
   );
 }

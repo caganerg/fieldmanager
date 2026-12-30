@@ -93,6 +93,20 @@ export function todayIso(): string {
 }
 
 /**
+ * A field keeps its two days as dates, at UTC midnight, and a form as
+ * `YYYY-MM-DD`; these are the way between them. A date input lets through a
+ * year of five digits, which no date can be made of, and that is no day either.
+ */
+export function dayOf(date: Date | undefined): string {
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : "";
+}
+
+export function dateOf(day: string): Date | undefined {
+  const parsed = Date.parse(day);
+  return Number.isNaN(parsed) ? undefined : new Date(parsed);
+}
+
+/**
  * Orders two days, newest or soonest first. A day that cannot be read goes to
  * the bottom either way, since a record without a date is the least useful one
  * to see first.

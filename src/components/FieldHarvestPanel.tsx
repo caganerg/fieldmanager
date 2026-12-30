@@ -1,18 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
-import { Trash2, TrendingUp } from "lucide-react";
+import { TrendingUp } from "lucide-react";
+import { formatDay, formatWeight, formatYield } from "@/lib/format";
 import { t } from "@/lib/translations";
-import { formatDay } from "@/lib/utils";
-import {
-  cropWithVariety,
-  formatWeight,
-  formatYield,
-  summarizeHarvests,
-  yieldPerDecare,
-} from "@/lib/harvest";
-import { type FieldPolygon } from "@/components/Map";
+import { cropWithVariety, summarizeHarvests, yieldPerDecare } from "@/lib/harvest";
+import type { FieldPolygon } from "@/lib/workspace";
 import { useFieldData } from "@/components/FieldDataProvider";
+import { RowDeleteButton, without } from "@/components/RecordControls";
 import HarvestEntry from "@/components/HarvestEntry";
 
 // The panel is narrow and shares its column with the field's form; the module
@@ -24,8 +18,8 @@ const RECENT_LIMIT = 3;
  * the field gave last time and on average, and a short form for the next one.
  */
 export default function FieldHarvestPanel({ field }: { field: FieldPolygon }) {
-  const { harvestLogs, setHarvestLogs, canEdit } = useFieldData();
-  const summary = useMemo(() => summarizeHarvests(harvestLogs, field.id), [harvestLogs, field.id]);
+  const { harvestLogs, setHarvestLogs } = useFieldData();
+  const summary = summarizeHarvests(harvestLogs, field.id);
   const lastYield = summary.last ? yieldPerDecare(summary.last.totalKg, summary.last.areaSqm) : null;
 
   return (
@@ -74,17 +68,10 @@ export default function FieldHarvestPanel({ field }: { field: FieldPolygon }) {
                   <span className="font-medium text-zinc-800 dark:text-zinc-200">
                     {value === null ? "—" : formatYield(value)}
                   </span>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => setHarvestLogs((prev) => prev.filter((item) => item.id !== log.id))}
-                      title={t.harvest.delete}
-                      aria-label={t.harvest.delete}
-                      className="p-0.5 rounded text-zinc-300 dark:text-zinc-600 hover:text-rose-500 dark:hover:text-rose-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
+                  <RowDeleteButton
+                    label={t.harvest.delete}
+                    onClick={() => setHarvestLogs(without(log.id))}
+                  />
                 </span>
               </li>
             );

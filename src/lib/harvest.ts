@@ -1,5 +1,4 @@
 import { compareDays, isoDay, nameKey, quantity, readText, sanitizeRecords } from "@/lib/records";
-import { t } from "@/lib/translations";
 
 /**
  * Harvest records: what came off a field, when, and over how much of it.
@@ -45,7 +44,6 @@ export type HarvestEntryMode = (typeof HARVEST_ENTRY_MODES)[number];
 const MAX_AREA_SQM = 1e9;
 const MAX_TOTAL_KG = 1e10;
 const SQM_PER_DECARE = 1000;
-const LOCALE = "tr-TR";
 
 export function sanitizeHarvestLogs(value: unknown): HarvestLog[] {
   return sanitizeRecords(value, (source, id) => ({
@@ -75,18 +73,6 @@ export function totalKgFor(mode: HarvestEntryMode, amount: number, areaSqm: numb
   if (!(amount > 0)) return 0;
   if (mode === "total") return amount;
   return areaSqm > 0 ? amount * (areaSqm / SQM_PER_DECARE) : 0;
-}
-
-export function formatYield(kgPerDecare: number): string {
-  return `${kgPerDecare.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} ${t.harvest.yieldUnit}`;
-}
-
-/** A weight, in tonnes once it is large enough for kilograms to be hard to read. */
-export function formatWeight(kg: number): string {
-  if (kg >= 10_000) {
-    return `${(kg / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} t`;
-  }
-  return `${kg.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} kg`;
 }
 
 /** "Buğday (Bezostaja 1)", or whichever of the two is recorded. */

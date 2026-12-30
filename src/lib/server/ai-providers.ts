@@ -311,6 +311,8 @@ async function callAnthropic({
   } catch (error) {
     if (error instanceof AiProviderError) throw error;
     if (error instanceof Anthropic.APIUserAbortError || signal?.aborted) cancelled();
+    // For the operator, as for the vendors spoken to over HTTP; see `requestJson`.
+    console.error("Anthropic request failed:", String(error).slice(0, 500));
     // Most specific first: an operator whose key is wrong needs a different
     // message from a farm that has simply asked too much this minute.
     if (error instanceof Anthropic.AuthenticationError) {

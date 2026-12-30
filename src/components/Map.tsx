@@ -1,43 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Marker, Polygon, Tooltip, FeatureGroup, useMapEvents } from "react-leaflet";
-import { EditControl } from "react-leaflet-draw";
-import type { LatLng, LatLngTuple } from "leaflet";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { MapContainer, Polygon, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
+import "leaflet-draw";
 
 import "@/components/map.css";
-
-// Fix default Leaflet icon paths in Next.js
-const defaultIcon = L.icon({
-  iconUrl: "/leaflet/marker-icon.png",
-  iconRetinaUrl: "/leaflet/marker-icon-2x.png",
-  shadowUrl: "/leaflet/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  tooltipAnchor: [16, -28],
-  shadowSize: [41, 41]
-});
-
-L.Marker.prototype.options.icon = defaultIcon;
-
+import { formatDecares } from "@/lib/format";
 import { getPolygonArea } from "@/lib/geo";
-import { formatDecares } from "@/lib/irrigation";
+import { DEFAULT_CENTER, FIELD_COLOR_DEFAULT, harvestColor } from "@/lib/map-constants";
 import { todayIso } from "@/lib/records";
 import { t } from "@/lib/translations";
-import { DEFAULT_CENTER, FIELD_COLOR_DEFAULT, harvestColor } from "@/lib/map-constants";
-
-export interface FieldPolygon {
-  id: string;
-  name: string;
-  coordinates: LatLngTuple[];
-  cropType?: string;
-  plantDate?: Date;
-  harvestDate?: Date;
-  groupId?: string;
-  color?: string;
-}
+import type { FieldPolygon } from "@/lib/workspace";
 
 // The hints that follow the cursor while a parcel is drawn are Leaflet Draw's own.
 L.drawLocal.draw.handlers.polygon.tooltip = {
@@ -46,66 +20,56 @@ L.drawLocal.draw.handlers.polygon.tooltip = {
   end: t.drawTooltips.finish,
 };
 
-interface MapProps {
-  fields: FieldPolygon[];
-  isDrawingMode: boolean;
-  onPolygonCreated: (coordinates: LatLngTuple[]) => void;
-  selectedFieldId: string | null;
-  onFieldClick: (id: string) => void;
-  initialLocation?: LatLng | null;
-  /** Changing this frames the map on `fields` again: a group was picked or left. */
-  viewKey: string;
-}
-
+const START_ZOOM = 13;
 // Below this the labels only sit on top of each other.
 const LABEL_MIN_ZOOM = 13;
 // Past this a small parcel fills the screen and loses what is around it.
 const FRAME_MAX_ZOOM = 16;
 
+const DRAWING_OPTIONS: L.DrawOptions.PolygonOptions = {
+  allowIntersection: false,
+  drawError: { color: "#e1e100", message: `<strong>${t.mapIntersectError}</strong>` },
+  shapeOptions: { color: FIELD_COLOR_DEFAULT },
+};
+
+interface MapProps {
+  fields: FieldPolygon[];
+  isDrawingMode: boolean;
+  onPolygonCreated: (coordinates: [number, number][]) => void;
+  /** Drawing ended on the map: a parcel was closed, or Escape was pressed. */
+  onDrawingEnd: () => void;
+  selectedFieldId: string | null;
+  onFieldClick: (id: string) => void;
+  /** Changing this frames the map on `fields` again: a group was picked or left. */
+  viewKey: string;
+}
+
 export default function Map({
-  fields = [],
-  isDrawingMode = false,
+  fields,
+  isDrawingMode,
   onPolygonCreated,
-  selectedFieldId = null,
+  onDrawingEnd,
+  selectedFieldId,
   onFieldClick,
-  initialLocation = null,
   viewKey,
 }: MapProps) {
-  const [position] = useState<LatLng | null>(initialLocation);
-  const [zoom, setZoom] = useState(13);
+  // Whether, not how far: a number here would draw every parcel again at each
+  // step of the zoom.
+  const [showLabels, setShowLabels] = useState(START_ZOOM >= LABEL_MIN_ZOOM);
   const today = todayIso();
-
-  const center = DEFAULT_CENTER;
-
-  // Callback when a shape is drawn correctly. Only polygons are offered by the
-  // control, but the event covers every shape leaflet-draw can make, so the
-  // narrowing below is what picks out the one this map deals in.
-  const handleCreated = (event: L.DrawEvents.Created) => {
-    const layer = event.layer;
-    if (layer instanceof L.Polygon) {
-      const latlngs = layer.getLatLngs()[0] as L.LatLng[];
-      const coords: LatLngTuple[] = latlngs.map((ll) => [ll.lat, ll.lng]);
-
-      // Remove the visually drawn layer from the FeatureGroup immediately
-      // because we will render it natively as a <Polygon> from our state 'fields'.
-      layer.remove();
-
-      onPolygonCreated(coords);
-    }
-  };
 
   return (
     <MapContainer
-      center={position ? [position.lat, position.lng] : center}
-      zoom={13}
-      scrollWheelZoom={true}
+      center={DEFAULT_CENTER}
+      zoom={START_ZOOM}
+      scrollWheelZoom
       className="w-full h-full min-h-[400px] z-0"
     >
       <MapFraming
         fields={fields}
         selectedFieldId={selectedFieldId}
         viewKey={viewKey}
-        onZoom={setZoom}
+        onZoom={(zoom) => setShowLabels(zoom >= LABEL_MIN_ZOOM)}
       />
 
       <TileLayer
@@ -113,68 +77,59 @@ export default function Map({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
-      {/* Existing Fields */}
-      {fields.map((field) => {
-        const color = harvestColor(field.harvestDate, today);
-        const isSelected = selectedFieldId === field.id;
-        return (
-          <Polygon
-            key={field.id}
-            positions={field.coordinates}
-            pathOptions={{
-              color,
-              weight: isSelected ? 3 : 1.5,
-              fillColor: color,
-              fillOpacity: isSelected ? 0.4 : 0.25,
-            }}
-            eventHandlers={{
-              click: () => onFieldClick(field.id)
-            }}
-          >
-            {zoom >= LABEL_MIN_ZOOM && (
-              <Tooltip permanent direction="center" className="field-label">
-                {field.name}
-                <span>{formatDecares(getPolygonArea(field.coordinates))}</span>
-              </Tooltip>
-            )}
-          </Polygon>
-        )
-      })}
-
-      {/* Drawing Mode Editing Group */}
-      <FeatureGroup>
-        <EditControl
-          position="topright"
-          onCreated={handleCreated}
-          draw={{
-            rectangle: false,
-            circle: false,
-            circlemarker: false,
-            marker: false,
-            polyline: false,
-            polygon: isDrawingMode ? {
-              allowIntersection: false,
-              drawError: {
-                color: '#e1e100', // Color the shape will turn when intersects
-                message: `<strong>${t.mapIntersectError}</strong>` // Message that will show when intersect
-              },
-              shapeOptions: {
-                color: FIELD_COLOR_DEFAULT
-              }
-            } : false
-          }}
-          edit={{
-            edit: false, // For now, let's keep it simple: draw only.
-            remove: false
-          }}
+      {fields.map((field) => (
+        <FieldShape
+          key={field.id}
+          field={field}
+          color={harvestColor(field.harvestDate, today)}
+          isSelected={selectedFieldId === field.id}
+          showLabel={showLabels}
+          onClick={onFieldClick}
         />
-      </FeatureGroup>
+      ))}
 
-      {/* Hook to programmatically enable drawing tool */}
-      <DrawControlHandler isDrawingMode={isDrawingMode} />
-
-      {position && <Marker position={position} />}
+      {isDrawingMode && <ParcelDrawing onDrawn={onPolygonCreated} onEnd={onDrawingEnd} />}
     </MapContainer>
+  );
+}
+
+/**
+ * One parcel and its label. A component of its own so that what Leaflet is
+ * handed stays the same object while the parcel does: a new style or handler is
+ * applied to the drawing again, and selecting one parcel used to do that to all
+ * of them, and work out every area.
+ */
+function FieldShape({
+  field,
+  color,
+  isSelected,
+  showLabel,
+  onClick,
+}: {
+  field: FieldPolygon;
+  color: string;
+  isSelected: boolean;
+  showLabel: boolean;
+  onClick: (id: string) => void;
+}) {
+  return (
+    <Polygon
+      positions={field.coordinates}
+      pathOptions={{
+        color,
+        weight: isSelected ? 3 : 1.5,
+        fillColor: color,
+        fillOpacity: isSelected ? 0.4 : 0.25,
+      }}
+      eventHandlers={{ click: () => onClick(field.id) }}
+    >
+      {showLabel && (
+        <Tooltip permanent direction="center" className="field-label">
+          {field.name}
+          <span>{formatDecares(getPolygonArea(field.coordinates))}</span>
+        </Tooltip>
+      )}
+    </Polygon>
   );
 }
 
@@ -196,10 +151,10 @@ function MapFraming({
   const map = useMapEvents({
     zoomend: (event) => onZoom(event.target.getZoom()),
   });
-  const latest = useRef(fields);
+  const latest = useRef({ fields, selectedFieldId });
   useEffect(() => {
-    latest.current = fields;
-  }, [fields]);
+    latest.current = { fields, selectedFieldId };
+  }, [fields, selectedFieldId]);
 
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize());
@@ -209,13 +164,15 @@ function MapFraming({
 
   const hasFields = fields.length > 0;
   useEffect(() => {
-    if (!hasFields) return;
-    const corners = latest.current.flatMap((field) => field.coordinates);
+    // Picking a parcel leaves its group, and the map goes to the parcel: framing
+    // the whole farm first would throw the view out and back in.
+    if (!hasFields || latest.current.selectedFieldId !== null) return;
+    const corners = latest.current.fields.flatMap((field) => field.coordinates);
     map.fitBounds(L.latLngBounds(corners), { padding: [48, 48], maxZoom: FRAME_MAX_ZOOM });
   }, [map, hasFields, viewKey]);
 
   useEffect(() => {
-    const field = latest.current.find((candidate) => candidate.id === selectedFieldId);
+    const field = latest.current.fields.find((candidate) => candidate.id === selectedFieldId);
     if (!field) return;
     map.flyToBounds(L.latLngBounds(field.coordinates), {
       padding: [64, 64],
@@ -227,31 +184,45 @@ function MapFraming({
   return null;
 }
 
-// Internal component to handle programmatic drawing enablement
-function DrawControlHandler({ isDrawingMode }: { isDrawingMode: boolean }) {
-  const map = useMapEvents({});
-  useEffect(() => {
-    if (isDrawingMode && map) {
-      // Find the polygon draw button and click it programmatically to activate Drawing mode immediately
-      const drawPolygonBtn = document.querySelector('.leaflet-draw-draw-polygon') as HTMLElement;
-      if (drawPolygonBtn) {
-        drawPolygonBtn.click();
-      }
-    } else if (!isDrawingMode && map) {
-      // Find and click the cancel button if present in the DOM
-      const cancelBtns = document.querySelectorAll('.leaflet-draw-actions a');
-      cancelBtns.forEach((btn) => {
-        const title = btn.getAttribute('title')?.toLowerCase() || '';
-        const text = btn.textContent?.toLowerCase() || '';
-        if (title.includes('cancel') || text.includes('cancel') || text.includes('iptal') || title.includes('iptal')) {
-          (btn as HTMLElement).click();
-        }
-      });
+/**
+ * Drawing a parcel, for as long as this is mounted.
+ *
+ * Leaflet Draw's polygon tool, without the toolbar that comes with it. It used
+ * to be started by pressing that toolbar's button from code, and stopped by an
+ * Escape sent to the whole document as the map arrived too, which closed the
+ * welcome dialog before anybody had read it.
+ *
+ * What it calls is not among what the effect depends on: drawing would start
+ * over, and lose the corners set so far, whenever the farm changed under it.
+ */
+function ParcelDrawing({
+  onDrawn,
+  onEnd,
+}: {
+  onDrawn: MapProps["onPolygonCreated"];
+  onEnd: () => void;
+}) {
+  const map = useMap();
+  const drawn = useEffectEvent(onDrawn);
+  const ended = useEffectEvent(onEnd);
 
-      // Dispatch Escape key event to ensure Leaflet.Draw polygon handler cleans up any active drawing guides
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
-    }
-  }, [isDrawingMode, map]);
+  useEffect(() => {
+    const tool = new L.Draw.Polygon(map as L.DrawMap, DRAWING_OPTIONS);
+    const handleCreated = (event: L.LeafletEvent) => {
+      const corners = (event.layer as L.Polygon).getLatLngs()[0] as L.LatLng[];
+      drawn(corners.map((corner) => [corner.lat, corner.lng]));
+    };
+    const handleStop = () => ended();
+
+    map.on(L.Draw.Event.CREATED, handleCreated);
+    map.on(L.Draw.Event.DRAWSTOP, handleStop);
+    tool.enable();
+    return () => {
+      map.off(L.Draw.Event.CREATED, handleCreated);
+      map.off(L.Draw.Event.DRAWSTOP, handleStop);
+      tool.disable();
+    };
+  }, [map]);
 
   return null;
 }

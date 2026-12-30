@@ -1,17 +1,13 @@
+import type { AssistantTopic } from "@/lib/ai";
+import {
+  byNewestFertilizer,
+  fertilizerLogsForField,
+  type FertilizerLog,
+  type StoredDocument,
+  type StoredField,
+} from "@/lib/field-data";
+import { formatNumber } from "@/lib/format";
 import { getPolygonArea } from "@/lib/geo";
-import {
-  SOIL_PARAMETERS,
-  byNewestSample,
-  rateMeasurement,
-  type SoilAnalysis,
-} from "@/lib/soil";
-import { byNewestIrrigation, methodLabel as irrigationMethodLabel } from "@/lib/irrigation";
-import {
-  methodLabel,
-  splitByStatus,
-  treatmentsForField,
-  type ProtectionLog,
-} from "@/lib/protection";
 import {
   byNewestHarvest,
   cropWithVariety,
@@ -22,23 +18,21 @@ import {
   type HarvestLog,
 } from "@/lib/harvest";
 import {
-  SEED_CLASSES,
-  byNewestSowing,
-  seedClassLabel,
-  sowingsForField,
-  type SowingLog,
-} from "@/lib/sowing";
-import { readDocument } from "@/lib/server/data-store";
-import type { AssistantTopic } from "@/lib/ai";
+  byNewestIrrigation,
+  methodLabel as irrigationMethodLabel,
+  type IrrigationLog,
+} from "@/lib/irrigation";
+import { methodLabel, splitByStatus, type ProtectionLog } from "@/lib/protection";
 import { DRAFT_FENCE, MAX_DRAFTS } from "@/lib/record-draft";
 import { todayIso } from "@/lib/records";
+import { readDocument } from "@/lib/server/data-store";
 import {
-  byNewestFertilizer,
-  fertilizerLogsForField,
-  type FertilizerLog,
-  type StoredDocument,
-  type StoredField,
-} from "@/lib/field-data";
+  SOIL_PARAMETERS,
+  byNewestSample,
+  rateMeasurement,
+  type SoilAnalysis,
+} from "@/lib/soil";
+import { SEED_CLASSES, byNewestSowing, seedClassLabel, type SowingLog } from "@/lib/sowing";
 
 /**
  * What the model is allowed to see, and how it reads.
@@ -73,8 +67,6 @@ const MAX_HARVESTS_FOR_FERTILIZER = 4;
 // it has moved.
 const MAX_ANALYSES_FOR_HARVEST = 1;
 
-const LOCALE = "tr-TR";
-
 /**
  * A typed text as one line of the prompt.
  *
@@ -97,42 +89,85 @@ function oneLine(value: string): string {
 // `draftRules` makes.
 const ID_KEYS = new Set(["id", "fieldId", "groupId", "sowingId"]);
 
-function linesOf<T extends object>(records: T[]): T[] {
-  return records.map(
-    (record) =>
-      Object.fromEntries(
-        Object.entries(record).map(([key, value]) => [
-          key,
-          typeof value === "string" && !ID_KEYS.has(key) ? oneLine(value) : value,
-        ])
-      ) as T
-  );
+declare const CLEAN: unique symbol;
+
+/**
+ * A record with every text in it on one line. Only `clean` makes one, and the
+ * functions that write lines below take nothing else, so a record cannot reach
+ * the prompt as it was typed: leaving the step out does not compile.
+ */
+type Clean<T> = T & { readonly [CLEAN]: true };
+
+function clean<T extends object>(record: T): Clean<T> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [
+      key,
+      typeof value === "string" && !ID_KEYS.has(key) ? oneLine(value) : value,
+    ])
+  ) as Clean<T>;
+}
+
+/** The first `limit` records in the given order, ready to be written out. */
+function top<T extends object>(
+  records: readonly T[],
+  order: (a: T, b: T) => number,
+  limit: number
+): Clean<T>[] {
+  return [...records].sort(order).slice(0, limit).map(clean);
 }
 
 /**
- * The document with every text in it on one line. Done to the whole of it, once,
- * so that a field name is as harmless in the scope and the list of ids as it is
- * among the records, and a slice added later is covered without being named.
+ * What one question is about: a field with the records that are its own, or the
+ * whole farm with all of them. The sections below read from here and need not
+ * ask which of the two it is.
  */
-function promptDocument(document: StoredDocument): StoredDocument {
-  return Object.fromEntries(
-    Object.entries(document).map(([key, value]) => [key, Array.isArray(value) ? linesOf(value) : value])
-  ) as unknown as StoredDocument;
+interface Scope {
+  field: Clean<StoredField> | undefined;
+  /** Every field on the farm, whichever one the question is about. */
+  fields: Clean<StoredField>[];
+  groupNames: Map<string, string>;
+  /**
+   * Everything, for what is about the farm whatever the question: the register,
+   * the counts, the varieties. As it is stored, so what is shown goes by `clean`.
+   */
+  farm: StoredDocument;
+  soilAnalyses: SoilAnalysis[];
+  irrigationLogs: IrrigationLog[];
+  fertilizerLogs: FertilizerLog[];
+  protectionLogs: ProtectionLog[];
+  sowingLogs: SowingLog[];
+  harvestLogs: HarvestLog[];
+}
+
+function scopeOf(document: StoredDocument, fieldId: string): Scope {
+  const stored = fieldId ? document.fields.find((field) => field.id === fieldId) : undefined;
+  const own = <T extends { fieldId: string }>(records: T[]): T[] =>
+    stored ? records.filter((record) => record.fieldId === stored.id) : records;
+  return {
+    field: stored && clean(stored),
+    fields: document.fields.map(clean),
+    groupNames: new Map(document.groups.map((group) => [group.id, clean(group).name])),
+    farm: document,
+    soilAnalyses: own(document.soilAnalyses),
+    irrigationLogs: own(document.irrigationLogs),
+    // Which applications are a field's own is not the id's alone to say.
+    fertilizerLogs: stored
+      ? fertilizerLogsForField(document.fertilizerLogs, stored)
+      : document.fertilizerLogs,
+    protectionLogs: own(document.protectionLogs),
+    sowingLogs: own(document.sowingLogs),
+    harvestLogs: own(document.harvestLogs),
+  };
 }
 
 function decares(field: StoredField): string {
-  const sqm = getPolygonArea(field.coordinates);
-  return `${(sqm / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 })} da`;
-}
-
-function number(value: number, digits = 1): string {
-  return value.toLocaleString(LOCALE, { maximumFractionDigits: digits });
+  return `${formatNumber(getPolygonArea(field.coordinates) / 1000, 2)} da`;
 }
 
 /** "450 kg/da", or nothing for a record with no area or no weight. */
 function yieldText(totalKg: number, areaSqm: number): string {
   const value = yieldPerDecare(totalKg, areaSqm);
-  return value === null ? "" : `${number(value)} kg/da`;
+  return value === null ? "" : `${formatNumber(value)} kg/da`;
 }
 
 /**
@@ -140,20 +175,19 @@ function yieldText(totalKg: number, areaSqm: number): string {
  * the average over all of them. Two numbers per field is what "which field
  * does best" needs, and the detail stays with the harvest topic.
  */
-function yieldSummary({ logs, last, averageYield }: FieldHarvestSummary): string {
-  if (!last) return "";
+function yieldSummary({ logs, averageYield }: FieldHarvestSummary, last: Clean<HarvestLog>): string {
   const parts = [`last yield: ${yieldText(last.totalKg, last.areaSqm) || "not recorded"} (${last.date || "undated"})`];
   if (logs.length > 1 && averageYield !== null) {
-    parts.push(`average ${number(averageYield)} kg/da over ${logs.length} harvests`);
+    parts.push(`average ${formatNumber(averageYield)} kg/da over ${logs.length} harvests`);
   }
   return parts.join(", ");
 }
 
 function describeField(
-  field: StoredField,
+  field: Clean<StoredField>,
   groupName: string,
   harvests: FieldHarvestSummary,
-  lastSowing: SowingLog | undefined
+  lastSowing: Clean<SowingLog> | undefined
 ): string {
   const parts = [`${field.name} (${decares(field)})`];
   if (field.cropType) parts.push(`crop: ${field.cropType}`);
@@ -163,8 +197,7 @@ function describeField(
   if (lastSowing?.variety) {
     parts.push(`last sowing: ${cropWithVariety(lastSowing)} (${lastSowing.date || "undated"})`);
   }
-  const yields = yieldSummary(harvests);
-  if (yields) parts.push(yields);
+  if (harvests.last) parts.push(yieldSummary(harvests, clean(harvests.last)));
   return `- ${parts.join(", ")}`;
 }
 
@@ -173,10 +206,10 @@ function describeField(
  * All three go in, because the yield is derived — a model shown only
  * "450 kg/da" cannot tell a whole parcel from a corner of one.
  */
-function describeHarvestLog(log: HarvestLog, fieldName: string): string {
+function describeHarvestLog(log: Clean<HarvestLog>, fieldName: string): string {
   const parts = [
     log.crop || "crop not recorded",
-    `${number(log.totalKg)} kg from ${number(log.areaSqm / 1000, 2)} da`,
+    `${formatNumber(log.totalKg)} kg from ${formatNumber(log.areaSqm / 1000, 2)} da`,
   ];
   if (log.variety) parts.splice(1, 0, `variety ${log.variety}`);
   const value = yieldText(log.totalKg, log.areaSqm);
@@ -185,13 +218,13 @@ function describeHarvestLog(log: HarvestLog, fieldName: string): string {
 }
 
 /** One sowing: the seed as its label names it, the area, and the rate they make. */
-function describeSowingLog(log: SowingLog, fieldName: string): string {
+function describeSowingLog(log: Clean<SowingLog>, fieldName: string): string {
   const parts = [log.crop || "crop not recorded", `variety ${log.variety || "not recorded"}`];
   if (log.seedClass) parts.push(`class ${seedClassLabel(log.seedClass)}`);
   if (log.lotNo) parts.push(`lot ${log.lotNo}`);
-  parts.push(`${number(log.areaSqm / 1000, 2)} da`);
+  parts.push(`${formatNumber(log.areaSqm / 1000, 2)} da`);
   const rate = yieldPerDecare(log.seedKg, log.areaSqm);
-  if (rate !== null) parts.push(`${number(log.seedKg, 3)} kg seed = ${number(rate, 3)} kg/da`);
+  if (rate !== null) parts.push(`${formatNumber(log.seedKg, 3)} kg seed = ${formatNumber(rate, 3)} kg/da`);
   return `- ${log.date || "undated"}: ${parts.join(", ")}${fieldName ? ` — ${fieldName}` : ""}`;
 }
 
@@ -202,7 +235,7 @@ function describeSowingLog(log: SowingLog, fieldName: string): string {
  * interpretation the rest of the app already shows the user, so the answer and
  * the screen cannot disagree.
  */
-function describeAnalysis(analysis: SoilAnalysis): string {
+function describeAnalysis(analysis: Clean<SoilAnalysis>): string {
   const readings = SOIL_PARAMETERS.map((parameter) => {
     const rating = rateMeasurement(parameter, analysis[parameter.key]);
     if (!rating) return null;
@@ -231,7 +264,7 @@ function describeAnalysis(analysis: SoilAnalysis): string {
  * different released as a beneficial than it would as a product name, and a
  * question about resistance or residue only applies to one of the two.
  */
-function describeProtectionLog(log: ProtectionLog): string {
+function describeProtectionLog(log: Clean<ProtectionLog>): string {
   const parts = [`${methodLabel(log.method)}: ${log.agent || "unnamed"}`];
   if (log.target) parts.push(`against ${log.target}`);
   if (log.dose) parts.push(log.dose);
@@ -244,79 +277,75 @@ function describeProtectionLog(log: ProtectionLog): string {
  * one the record was written under when it does not. A record that kept an old
  * name beside a scope that uses the new one reads as two fields.
  */
-function describeFertilizerLog(log: FertilizerLog, fieldName: string): string {
+function describeFertilizerLog(log: Clean<FertilizerLog>, fieldName: string): string {
   return `- ${log.date || "undated"}: ${log.type || "unspecified"}, ${log.amount || "amount not recorded"}${
     fieldName ? ` — ${fieldName}` : ""
   }`;
 }
 
-function section(title: string, lines: string[], emptyNote: string): string {
-  return `${title}\n${lines.length > 0 ? lines.join("\n") : emptyNote}`;
+function describeIrrigationLog(log: Clean<IrrigationLog>): string {
+  const water = log.waterM3 > 0 ? `, ${log.waterM3} m³` : "";
+  return `- ${log.date || "undated"}: ${irrigationMethodLabel(log.method)}${water}`;
 }
 
 /**
- * The field's own applications, or the whole log when no field is selected,
- * which is also what the dialog shows. Which records are a field's own is
- * `fertilizerLogsForField`'s to say.
+ * What a record's field is called: by the name it has now, or the one the
+ * record was written under when the field is gone.
  */
-/** The name each field has now, by id, for records that outlived a rename. */
-function fieldNames(document: StoredDocument): Map<string, string> {
-  return new Map(document.fields.map((candidate) => [candidate.id, candidate.name]));
+function fieldNameIn(scope: Scope): (record: Clean<{ fieldId: string; fieldName: string }>) => string {
+  const names = new Map(scope.fields.map((field) => [field.id, field.name]));
+  return (record) => names.get(record.fieldId) ?? record.fieldName;
 }
 
-function fertilizerLogsFor(document: StoredDocument, field: StoredField | undefined): string[] {
-  const names = fieldNames(document);
-  const logs = field
-    ? fertilizerLogsForField(document.fertilizerLogs, field)
-    : [...document.fertilizerLogs];
-  return logs
-    .sort(byNewestFertilizer)
-    .slice(0, MAX_FERTILIZER_LOGS)
-    .map((log) => describeFertilizerLog(log, names.get(log.fieldId) ?? log.fieldName));
+function fertilizerLines(scope: Scope): string[] {
+  const nameOf = fieldNameIn(scope);
+  return top(scope.fertilizerLogs, byNewestFertilizer, MAX_FERTILIZER_LOGS).map((log) =>
+    describeFertilizerLog(log, nameOf(log))
+  );
 }
 
-function analysesFor(document: StoredDocument, field: StoredField | undefined): SoilAnalysis[] {
-  const analyses = field
-    ? document.soilAnalyses.filter((analysis) => analysis.fieldId === field.id)
-    : document.soilAnalyses;
-  return [...analyses].sort(byNewestSample).slice(0, MAX_ANALYSES_PER_FIELD);
+function analysisLines(scope: Scope, limit: number): string[] {
+  return top(scope.soilAnalyses, byNewestSample, limit).map(describeAnalysis);
 }
 
-/** The field's harvests newest first, or the whole farm's with no field. */
-function harvestsFor(document: StoredDocument, field: StoredField | undefined): HarvestLog[] {
-  const logs = document.harvestLogs;
-  return (field ? logs.filter((log) => log.fieldId === field.id) : [...logs]).sort(byNewestHarvest);
+// Within one field's records its name goes without saying.
+function harvestLines(scope: Scope, limit: number): string[] {
+  const nameOf = fieldNameIn(scope);
+  return top(scope.harvestLogs, byNewestHarvest, limit).map((log) =>
+    describeHarvestLog(log, scope.field ? "" : nameOf(log))
+  );
 }
 
-function harvestLines(document: StoredDocument, field: StoredField | undefined, limit: number): string[] {
-  const names = fieldNames(document);
-  return harvestsFor(document, field)
-    .slice(0, limit)
-    .map((log) => describeHarvestLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
+function sowingLines(scope: Scope): string[] {
+  const nameOf = fieldNameIn(scope);
+  return top(scope.sowingLogs, byNewestSowing, MAX_SOWING_LOGS).map((log) =>
+    describeSowingLog(log, scope.field ? "" : nameOf(log))
+  );
 }
 
-function sowingLines(document: StoredDocument, field: StoredField | undefined): string[] {
-  const names = fieldNames(document);
-  const logs = field
-    ? sowingsForField(document.sowingLogs, field.id)
-    : [...document.sowingLogs].sort(byNewestSowing);
-  return logs
-    .slice(0, MAX_SOWING_LOGS)
-    .map((log) => describeSowingLog(log, field ? "" : names.get(log.fieldId) ?? log.fieldName));
-}
-
-function fieldRegister(document: StoredDocument): string[] {
-  const groupNames = new Map(document.groups.map((group) => [group.id, group.name]));
-  return document.fields
-    .slice(0, MAX_FIELDS_LISTED)
-    .map((field) =>
-      describeField(
-        field,
-        field.groupId ? groupNames.get(field.groupId) || "" : "",
-        summarizeHarvests(document.harvestLogs, field.id),
-        sowingsForField(document.sowingLogs, field.id)[0]
-      )
+function varietyLines(scope: Scope): string[] {
+  // Cleaned before they are compared: two names that read the same are one variety.
+  return varietyYields(scope.farm.harvestLogs.map(clean))
+    .slice(0, MAX_VARIETIES)
+    .map(
+      (item) =>
+        `- ${cropWithVariety(item)}: ${formatNumber(item.yield)} kg/da over ${item.harvests} harvests on ${item.fields} fields`
     );
+}
+
+/** The farm in one line per field. */
+function fieldRegister(scope: Scope): string[] {
+  // Sorted into fields once, rather than searched through for every field.
+  const harvests = Map.groupBy(scope.farm.harvestLogs, (log) => log.fieldId);
+  const sowings = Map.groupBy(scope.farm.sowingLogs, (log) => log.fieldId);
+  return scope.fields.slice(0, MAX_FIELDS_LISTED).map((field) =>
+    describeField(
+      field,
+      scope.groupNames.get(field.groupId ?? "") ?? "",
+      summarizeHarvests(harvests.get(field.id) ?? [], field.id),
+      top(sowings.get(field.id) ?? [], byNewestSowing, 1)[0]
+    )
+  );
 }
 
 type RecordKind = "soil" | "sowing" | "irrigation" | "fertilizer" | "protection" | "harvest";
@@ -346,19 +375,15 @@ const SHOWN_KINDS: Record<Exclude<AssistantTopic, "general">, readonly RecordKin
  * about a dose, it told a farmer their sowing was not recorded, and asked about
  * a fall in yield, that no treatment was. Both were in the app.
  */
-function notShown(document: StoredDocument, field: StoredField | undefined, topic: AssistantTopic): string {
+function notShown(scope: Scope, topic: AssistantTopic): string {
   if (topic === "general") return "";
-  const own = <T extends { fieldId: string }>(logs: T[]) =>
-    field ? logs.filter((log) => log.fieldId === field.id).length : logs.length;
   const counts: Record<RecordKind, number> = {
-    soil: own(document.soilAnalyses),
-    sowing: own(document.sowingLogs),
-    irrigation: own(document.irrigationLogs),
-    fertilizer: field
-      ? fertilizerLogsForField(document.fertilizerLogs, field).length
-      : document.fertilizerLogs.length,
-    protection: own(document.protectionLogs),
-    harvest: own(document.harvestLogs),
+    soil: scope.soilAnalyses.length,
+    sowing: scope.sowingLogs.length,
+    irrigation: scope.irrigationLogs.length,
+    fertilizer: scope.fertilizerLogs.length,
+    protection: scope.protectionLogs.length,
+    harvest: scope.harvestLogs.length,
   };
   const lines = (Object.keys(counts) as RecordKind[])
     .filter((kind) => counts[kind] > 0 && !SHOWN_KINDS[topic].includes(kind))
@@ -370,11 +395,110 @@ function notShown(document: StoredDocument, field: StoredField | undefined, topi
   return `RECORDED BUT NOT SHOWN HERE\n${lines.join("\n")}\nThese exist in the application and you have not been given what they say. Never call them missing or not recorded; if one would matter to the answer, say that it has to be looked at in its own module.`;
 }
 
+/** The sections each topic reads, between the tags that mark them as data. */
+function recordSections(scope: Scope, topic: AssistantTopic): string[] {
+  const { farm } = scope;
+  const sections: string[] = [];
+  const add = (title: string, lines: string[], emptyNote: string) =>
+    sections.push(`${title}\n${lines.length > 0 ? lines.join("\n") : emptyNote}`);
+  const pastHarvests = (limit: number) =>
+    add(
+      "PAST HARVESTS (most recent first)",
+      harvestLines(scope, limit),
+      "No harvest has been recorded for this scope."
+    );
+  const fertilization = () =>
+    add(
+      "FERTILIZATION APPLIED (most recent first)",
+      fertilizerLines(scope),
+      "No fertilization has been recorded for this scope."
+    );
+  // Water moves nutrients and leaches them, so the recent watering is context
+  // for a dosage question even though nobody asked about irrigation, and a dry
+  // season is one of the first things a fall in yield is read against.
+  const irrigation = () =>
+    add(
+      "RECENT IRRIGATION",
+      top(scope.irrigationLogs, byNewestIrrigation, MAX_IRRIGATION_LOGS).map(describeIrrigationLog),
+      "No irrigation has been recorded."
+    );
+  const analyses = (title: string, limit: number) =>
+    add(title, analysisLines(scope, limit), "No soil analysis has been recorded for this scope.");
+
+  if (topic === "general" || !scope.field) {
+    add(`FIELDS (${farm.fields.length} total)`, fieldRegister(scope), "No fields have been drawn yet.");
+  }
+
+  switch (topic) {
+    case "general":
+      sections.push(
+        `RECORD COUNTS\n- soil analyses: ${farm.soilAnalyses.length}\n- fertilization records: ${farm.fertilizerLogs.length}\n- irrigation records: ${farm.irrigationLogs.length}\n- crop protection records: ${farm.protectionLogs.length}\n- sowing records: ${farm.sowingLogs.length}\n- harvest records: ${farm.harvestLogs.length}`
+      );
+      break;
+    case "soil":
+      analyses("SOIL ANALYSES (most recent first)", MAX_ANALYSES_PER_FIELD);
+      break;
+    case "fertilizer":
+      analyses("SOIL ANALYSIS (most recent first)", MAX_ANALYSES_PER_FIELD);
+      fertilization();
+      pastHarvests(MAX_HARVESTS_FOR_FERTILIZER);
+      irrigation();
+      break;
+    case "harvest":
+      add(
+        "HARVESTS (most recent first)",
+        harvestLines(scope, MAX_HARVEST_LOGS),
+        "No harvest has been recorded for this scope."
+      );
+      analyses("LATEST SOIL ANALYSIS", MAX_ANALYSES_FOR_HARVEST);
+      fertilization();
+      irrigation();
+      break;
+    case "sowing":
+      add(
+        "SOWINGS (most recent first)",
+        sowingLines(scope),
+        "No sowing has been recorded for this scope."
+      );
+      add(
+        "AVERAGE YIELD PER VARIETY, WHOLE FARM",
+        varietyLines(scope),
+        "No harvest with a variety has been recorded."
+      );
+      pastHarvests(MAX_HARVEST_LOGS);
+      break;
+    case "protection": {
+      // The two states go in as two sections rather than one list with a status
+      // word on each line. A plan has not happened, and the difference is the one
+      // thing the model must not blur: advising on the strength of a spray that
+      // was only ever pencilled in is the failure worth designing against.
+      const { planned, applied } = splitByStatus(scope.protectionLogs);
+      const lines = (logs: ProtectionLog[]) =>
+        logs.slice(0, MAX_PROTECTION_LOGS).map(clean).map(describeProtectionLog);
+      add(
+        "CROP PROTECTION CARRIED OUT (most recent first)",
+        lines(applied),
+        "No treatment has been carried out for this scope."
+      );
+      add(
+        "CROP PROTECTION PLANNED, NOT YET CARRIED OUT (soonest first)",
+        lines(planned),
+        "Nothing is planned for this scope."
+      );
+      break;
+    }
+  }
+
+  const left = notShown(scope, topic);
+  if (left) sections.push(left);
+  return sections;
+}
+
 /**
  * The instructions that do not change with the topic.
  *
- * The language rule is the load-bearing one: the interface is in English but
- * the farm is not, and an answer in the wrong language is useless however
+ * The language rule is the load-bearing one: these instructions are in English
+ * and the farm is not, and an answer in the wrong language is useless however
  * correct it is. The rest is about not letting the model fill gaps — a farmer
  * acting on an invented phosphorus reading is the failure mode worth designing
  * against, and "not measured" is a real and useful answer here.
@@ -415,8 +539,8 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
  * are listed because a name can be shared and an id cannot. "Yesterday" becomes a
  * day from the date in the scope.
  */
-function draftRules(document: StoredDocument): string {
-  const fields = document.fields
+function draftRules(scope: Scope): string {
+  const fields = scope.fields
     .slice(0, MAX_FIELDS_LISTED)
     // The app makes its ids itself; one that is not a plain word came from elsewhere.
     .filter((field) => oneLine(field.id) === field.id)
@@ -460,165 +584,24 @@ export async function buildSystemPrompt(
   fieldId: string,
   options: PromptOptions = {}
 ): Promise<string> {
-  const document = promptDocument(await readDocument());
-  const field = fieldId ? document.fields.find((candidate) => candidate.id === fieldId) : undefined;
-
-  const blocks: string[] = [HOUSE_RULES, TOPIC_RULES[topic]];
+  const scope = scopeOf(await readDocument(), fieldId);
+  const { field } = scope;
 
   // What is standing in the field, or stood there last, matters to every topic.
-  const sown = field ? sowingsForField(document.sowingLogs, field.id)[0] : undefined;
-  const scope = field
+  const sown = field && top(scope.sowingLogs, byNewestSowing, 1)[0];
+  const about = field
     ? `The question is about the field "${field.name}" (${decares(field)}${
         field.cropType ? `, crop: ${field.cropType}` : ""
       }).${sown ? ` It was last sown on ${sown.date || "an undated day"}: ${cropWithVariety(sown) || "crop not recorded"}.` : ""}`
     : "No single field is selected, so the question covers the whole farm.";
-  // Every account is told the day, not only one that is offered drafts: how long
-  // ago something was done is a question a viewer asks too.
-  blocks.push(`SCOPE\n${scope}\nToday is ${options.today ?? todayIso()}.`);
 
-  const records: string[] = [];
-
-  if (topic === "general" || !field) {
-    records.push(
-      section(
-        `FIELDS (${document.fields.length} total)`,
-        fieldRegister(document),
-        "No fields have been drawn yet."
-      )
-    );
-  }
-
-  if (topic === "soil" || topic === "fertilizer") {
-    const analyses = analysesFor(document, field);
-    records.push(
-      section(
-        topic === "fertilizer" ? "SOIL ANALYSIS (most recent first)" : "SOIL ANALYSES (most recent first)",
-        analyses.map(describeAnalysis),
-        "No soil analysis has been recorded for this scope."
-      )
-    );
-  }
-
-  if (topic === "harvest") {
-    records.push(
-      section(
-        "HARVESTS (most recent first)",
-        harvestLines(document, field, MAX_HARVEST_LOGS),
-        "No harvest has been recorded for this scope."
-      )
-    );
-    records.push(
-      section(
-        "LATEST SOIL ANALYSIS",
-        analysesFor(document, field).slice(0, MAX_ANALYSES_FOR_HARVEST).map(describeAnalysis),
-        "No soil analysis has been recorded for this scope."
-      )
-    );
-  }
-
-  if (topic === "sowing") {
-    records.push(
-      section(
-        "SOWINGS (most recent first)",
-        sowingLines(document, field),
-        "No sowing has been recorded for this scope."
-      )
-    );
-    records.push(
-      section(
-        "AVERAGE YIELD PER VARIETY, WHOLE FARM",
-        varietyYields(document.harvestLogs)
-          .slice(0, MAX_VARIETIES)
-          .map(
-            (item) =>
-              `- ${cropWithVariety(item)}: ${number(item.yield)} kg/da over ${item.harvests} harvests on ${item.fields} fields`
-          ),
-        "No harvest with a variety has been recorded."
-      )
-    );
-    records.push(
-      section(
-        "PAST HARVESTS (most recent first)",
-        harvestLines(document, field, MAX_HARVEST_LOGS),
-        "No harvest has been recorded for this scope."
-      )
-    );
-  }
-
-  if (topic === "fertilizer" || topic === "harvest") {
-    records.push(
-      section(
-        "FERTILIZATION APPLIED (most recent first)",
-        fertilizerLogsFor(document, field),
-        "No fertilization has been recorded for this scope."
-      )
-    );
-
-    if (topic === "fertilizer") {
-      records.push(
-        section(
-          "PAST HARVESTS (most recent first)",
-          harvestLines(document, field, MAX_HARVESTS_FOR_FERTILIZER),
-          "No harvest has been recorded for this scope."
-        )
-      );
-    }
-
-    // Water moves nutrients and leaches them, so the recent watering is context
-    // for a dosage question even though nobody asked about irrigation, and a
-    // dry season is one of the first things a fall in yield is read against.
-    // Copied before sorting: with no field selected this is the document's own
-    // array, and the rest of this function reads it too.
-    const irrigation = (
-      field
-        ? document.irrigationLogs.filter((log) => log.fieldId === field.id)
-        : [...document.irrigationLogs]
-    )
-      .sort(byNewestIrrigation)
-      .slice(0, MAX_IRRIGATION_LOGS)
-      .map(
-        (log) =>
-          `- ${log.date || "undated"}: ${irrigationMethodLabel(log.method)}${
-            log.waterM3 > 0 ? `, ${log.waterM3} m³` : ""
-          }`
-      );
-    records.push(section("RECENT IRRIGATION", irrigation, "No irrigation has been recorded."));
-  }
-
-  if (topic === "protection") {
-    // The two states go in as two sections rather than one list with a status
-    // word on each line. A plan has not happened, and the difference is the one
-    // thing the model must not blur: advising on the strength of a spray that
-    // was only ever pencilled in is the failure worth designing against.
-    const { planned, applied } = splitByStatus(
-      field ? treatmentsForField(document.protectionLogs, field.id) : document.protectionLogs
-    );
-    records.push(
-      section(
-        "CROP PROTECTION CARRIED OUT (most recent first)",
-        applied.slice(0, MAX_PROTECTION_LOGS).map(describeProtectionLog),
-        "No treatment has been carried out for this scope."
-      )
-    );
-    records.push(
-      section(
-        "CROP PROTECTION PLANNED, NOT YET CARRIED OUT (soonest first)",
-        planned.slice(0, MAX_PROTECTION_LOGS).map(describeProtectionLog),
-        "Nothing is planned for this scope."
-      )
-    );
-  }
-
-  if (topic === "general") {
-    records.push(
-      `RECORD COUNTS\n- soil analyses: ${document.soilAnalyses.length}\n- fertilization records: ${document.fertilizerLogs.length}\n- irrigation records: ${document.irrigationLogs.length}\n- crop protection records: ${document.protectionLogs.length}\n- sowing records: ${document.sowingLogs.length}\n- harvest records: ${document.harvestLogs.length}`
-    );
-  }
-
-  const left = notShown(document, field, topic);
-  if (left) records.push(left);
-
-  blocks.push(`<records>\n${records.join("\n\n")}\n</records>`);
-  blocks.push(options.drafts ? draftRules(document) : READ_ONLY_RULES);
-  return blocks.join("\n\n");
+  return [
+    HOUSE_RULES,
+    TOPIC_RULES[topic],
+    // Every account is told the day, not only one that is offered drafts: how long
+    // ago something was done is a question a viewer asks too.
+    `SCOPE\n${about}\nToday is ${options.today ?? todayIso()}.`,
+    `<records>\n${recordSections(scope, topic).join("\n\n")}\n</records>`,
+    options.drafts ? draftRules(scope) : READ_ONLY_RULES,
+  ].join("\n\n");
 }
