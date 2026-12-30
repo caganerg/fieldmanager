@@ -7,7 +7,7 @@ server.
 
 ![Fields on the map, organized into groups](docs/screenshots/map.png)
 
-**Version 1.1.0** · MIT License · Requires [Bun](https://bun.sh) 1.2+
+**Version 1.2.0** · MIT License · Requires [Bun](https://bun.sh) 1.2+
 
 - [Features](#features)
 - [Getting Started](#getting-started)
