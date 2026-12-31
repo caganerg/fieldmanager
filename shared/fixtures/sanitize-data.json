@@ -279,7 +279,10 @@
             "agent": "Deltametrin 25 EC",
             "target": "Süne",
             "dose": "80 ml/da",
-            "notes": ""
+            "notes": "",
+            "crop": "",
+            "applicator": "",
+            "registry": ""
           },
           {
             "id": "prot-2",
@@ -291,7 +294,10 @@
             "agent": "Trichogramma evanescens",
             "target": "Mısır kurdu",
             "dose": "2 kart/da",
-            "notes": "Hava 30 °C altındayken bırakılacak."
+            "notes": "Hava 30 °C altındayken bırakılacak.",
+            "crop": "",
+            "applicator": "",
+            "registry": ""
           }
         ],
         "sowingLogs": [],
@@ -581,7 +587,10 @@
             "agent": "",
             "target": "",
             "dose": "",
-            "notes": ""
+            "notes": "",
+            "crop": "",
+            "applicator": "",
+            "registry": ""
           }
         ],
         "sowingLogs": [],
@@ -701,7 +710,10 @@
             "agent": "",
             "target": "",
             "dose": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd😀",
-            "notes": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            "notes": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "crop": "",
+            "applicator": "",
+            "registry": ""
           }
         ],
         "sowingLogs": [],

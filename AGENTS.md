@@ -334,6 +334,26 @@ wrong one cannot be told apart later. Do not make it guess. `varietyYields`
 goes with the number of harvests and fields behind each figure, on screen and
 in the prompt.
 
+A treatment (`src/lib/protection.ts`) keeps the days its label asks for between
+it and the harvest. `waitDays` absent is not recorded, and 0 is a wait some
+labels give; reading one as the other calls a field safe on the strength of a
+blank, so the column is the one that may be NULL. `harvestHold` is the only sum:
+the harvest form, the side panel and the assistant's prompt all read it. It
+warns and never blocks, because a harvest brought in early still has to be
+recorded. A missing wait is asked about for this season's chemical treatments
+only, or every record from before waits were kept would be a warning nobody can
+use. The last wait of the same product and crop is offered beside the empty
+input and never filled in, and neither the source nor the assistant supplies
+one: it is on the label.
+
+`registry` is where a treatment stands with the Ministry's grower's register
+(ÜKD), and the app only reminds. The three days are in
+`shared/plant-protection-rules.json` with their source. Which crops the register
+is compulsory for is a list the Ministry changes, so it is not in the source: the
+person says it once, and `defaultRegistry` follows the crop's last applied record.
+Marking a plan as applied asks for the day, starting on the planned one, because
+the wait and the three days are both counted from the day it was done.
+
 The seed classes are the names on the label. Limits a regulation sets (isolation
 distances, previous-crop years, declaration dates) are not in the source; they
 change, and one belongs in `shared/` with its source and date if it is added.
@@ -486,11 +506,14 @@ not the applications. A `protection` one gets that field's treatments, each
 named by its method, because whether a beneficial was released or a product was
 sprayed is what the answer turns on, and it arrives as two lists — carried out
 and planned — because a plan has not happened and advising on the strength of a
-spray that was only pencilled in is the failure worth designing against. A
+spray that was only pencilled in is the failure worth designing against. Each
+says its waiting period, or that none is recorded; who carried it out is left
+out, being a person's name. A
 `harvest` one gets that field's harvests — weight, area and the kg/da the two
 make, all three, since a yield alone cannot tell a whole parcel from a corner —
 beside its fertilisation, watering and latest analysis, which are what a change
-in yield is read against; a `fertilizer` one gets the last few harvests too,
+in yield is read against, and what the treatments say about how soon it may be
+harvested; a `fertilizer` one gets the last few harvests too,
 because the yield is what a dose is aimed at. A `sowing` one gets that field's
 sowings and harvests, and the average yield of each variety over the whole farm.
 A `general` one gets a register of the fields, with each one's last sowing and

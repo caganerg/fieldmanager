@@ -1,0 +1,38 @@
+{
+  "function": "isImpossibleDay",
+  "$comment": "Whether a treatment could not have been carried out on a day. A blank is not judged here; a date input lets a year of five digits through, which is no day and sorts before today as text.",
+  "cases": [
+    {
+      "name": "today",
+      "input": {
+        "day": "2026-06-05",
+        "today": "2026-06-05"
+      },
+      "expected": false
+    },
+    {
+      "name": "tomorrow",
+      "input": {
+        "day": "2026-06-06",
+        "today": "2026-06-05"
+      },
+      "expected": true
+    },
+    {
+      "name": "a year of five digits",
+      "input": {
+        "day": "10000-01-01",
+        "today": "2026-06-05"
+      },
+      "expected": true
+    },
+    {
+      "name": "a blank",
+      "input": {
+        "day": "",
+        "today": "2026-06-05"
+      },
+      "expected": false
+    }
+  ]
+}

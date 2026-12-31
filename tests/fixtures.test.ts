@@ -23,7 +23,21 @@ import {
   type HarvestLog,
 } from "@/lib/harvest";
 import { methodLabel as irrigationMethodLabel, type IrrigationMethod } from "@/lib/irrigation";
-import { methodLabel as protectionMethodLabel, type ProtectionMethod } from "@/lib/protection";
+import {
+  carriedOutDay,
+  defaultRegistry,
+  harvestHold,
+  isImpossibleDay,
+  lastWaitDays,
+  methodLabel as protectionMethodLabel,
+  overdueRegistry,
+  pendingRegistry,
+  registryDeadline,
+  sanitizeProtectionLogs,
+  seasonStart,
+  type ProtectionLog,
+  type ProtectionMethod,
+} from "@/lib/protection";
 import { parseRecordDrafts } from "@/lib/record-draft";
 import { parseReply } from "@/lib/reply-text";
 import { rateMeasurement, soilParameter, type SoilMeasurementKey } from "@/lib/soil";
@@ -100,6 +114,45 @@ function apply(fn: string, input: unknown): unknown {
         sowing: Parameters<typeof fieldAfterSowing>[1];
       };
       return fieldAfterSowing(field, sowing);
+    }
+    case "sanitizeProtectionLogs":
+      return sanitizeProtectionLogs(input);
+    case "harvestHold": {
+      const { logs, ...asked } = input as { logs: ProtectionLog[] } & Parameters<typeof harvestHold>[1];
+      const { until, log, unknown } = harvestHold(logs, asked);
+      return { until, log: log?.id ?? null, unknown: unknown.map((entry) => entry.id) };
+    }
+    case "seasonStart": {
+      const { sowingDays, day } = input as { sowingDays: string[]; day: string };
+      return seasonStart(sowingDays, day);
+    }
+    case "pendingRegistry": {
+      const { logs, today } = input as { logs: ProtectionLog[]; today: string };
+      const pending = pendingRegistry(logs);
+      return {
+        deadlines: pending.map((log) => [log.id, registryDeadline(log)]),
+        overdue: overdueRegistry(pending, today),
+      };
+    }
+    case "defaultRegistry": {
+      const { logs, crop, method } = input as {
+        logs: ProtectionLog[];
+        crop: string;
+        method: ProtectionMethod;
+      };
+      return defaultRegistry(logs, { crop, method });
+    }
+    case "lastWaitDays": {
+      const { logs, agent, crop } = input as { logs: ProtectionLog[]; agent: string; crop: string };
+      return lastWaitDays(logs, agent, crop) ?? null;
+    }
+    case "isImpossibleDay": {
+      const { day, today } = input as { day: string; today: string };
+      return isImpossibleDay(day, today);
+    }
+    case "carriedOutDay": {
+      const { planned, today } = input as { planned: string; today: string };
+      return carriedOutDay(planned, today);
     }
     case "sanitizeMessages":
       return sanitizeMessages(input);

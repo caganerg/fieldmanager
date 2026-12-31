@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { useFieldData } from "@/components/FieldDataProvider";
+import HarvestHoldNote from "@/components/HarvestHoldNote";
 import {
   AreaField,
   InputField,
@@ -232,6 +233,10 @@ export default function HarvestEntry({ field, compact = false, initial }: Harves
         {preview && " · "}
         {(preview || compact) && areaSqm > 0 && formatDecares(areaSqm)}
       </div>
+
+      {/* The side panel's form is always there and opens on today, so it speaks
+          up only once a harvest is being entered. */}
+      {(!compact || draft.amount !== "") && <HarvestHoldNote field={field} day={day} />}
     </RecordForm>
   );
 }

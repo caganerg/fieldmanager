@@ -185,6 +185,44 @@ test("records a topic leaves out are counted, so they are not called missing", a
   expect(await buildSystemPrompt("general", "")).not.toContain("NOT SHOWN HERE");
 });
 
+test("the wait before harvest is given as it was typed, and a missing one is said to be missing", async () => {
+  const spray = (id: string, date: string, agent: string, rest: object) => ({
+    id, fieldId: "f1", fieldName: "Kuzey", status: "applied", date, method: "chemical", agent,
+    target: "", dose: "", notes: "", applicator: "Ada Yılmaz", ...rest,
+  });
+  await saveData(
+    {
+      ...emptyData(),
+      fields: [
+        { id: "f1", name: "Kuzey", coordinates: square },
+        { id: "f2", name: "Güney", coordinates: square },
+      ],
+      protectionLogs: [
+        spray("p1", "2026-06-01", "Deltametrin", { crop: "Domates", waitDays: 14 }),
+        spray("p2", "2026-05-20", "Kükürt", {}),
+      ],
+    },
+    0
+  );
+  const today = { today: "2026-06-05" };
+
+  const protection = await buildSystemPrompt("protection", "f1", today);
+  expect(protection).toContain("Deltametrin, on Domates, waiting period 14 days, harvest from 2026-06-15");
+  expect(protection).toContain("Kükürt, waiting period not recorded");
+  expect(protection).not.toContain("Ada Yılmaz");
+
+  const line =
+    "- Kuzey: not before 2026-06-15 (Deltametrin, 2026-06-01, 14 days); waiting period not recorded for Kükürt 2026-05-20";
+  const harvest = await buildSystemPrompt("harvest", "f1", today);
+  expect(harvest).toContain(line);
+  expect(harvest).toContain("- crop protection records: 2");
+  expect(await buildSystemPrompt("harvest", "", today)).toContain(line);
+  expect(await buildSystemPrompt("harvest", "f2", today)).toContain("No recorded treatment holds the harvest today.");
+  // The wait has run out; what is not known stays unknown.
+  const later = await buildSystemPrompt("harvest", "f1", { today: "2026-06-15" });
+  expect(later).toContain("- Kuzey: waiting period not recorded for Kükürt 2026-05-20");
+});
+
 test("drafting is explained only to an account that may save, with the ids and the day", async () => {
   await saveData(
     {

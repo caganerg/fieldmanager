@@ -58,3 +58,18 @@ test("a plan is shown under the name its field has now, and not once the field i
     { fieldId: "a", fieldName: "Kuzey", date: "2026-05-15" },
   ]);
 });
+
+test("what waits for the register is counted for the fields on screen, and what is late", () => {
+  const pending = (fieldId: string, date: string) =>
+    ({ id: `${fieldId}${date}`, fieldId, status: "applied", date, registry: "pending" }) as ProtectionLog;
+  const logs = [pending("a", "2026-06-01"), pending("a", "2026-06-04"), pending("b", "2026-05-01")];
+  const today = "2026-06-05";
+  expect(buildOverview([fields[0]], [], logs, { today })).toMatchObject({
+    registryPending: 2,
+    registryOverdue: 1,
+  });
+  // A deleted field's still has to be entered, and no group has it.
+  const withDeleted = [...logs, pending("gone", "2026-05-01")];
+  expect(buildOverview(fields, [], withDeleted, { today, wholeFarm: true }).registryPending).toBe(4);
+  expect(buildOverview([fields[0]], [], withDeleted, { today }).registryPending).toBe(2);
+});

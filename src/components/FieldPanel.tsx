@@ -7,6 +7,7 @@ import { useFieldData } from "@/components/FieldDataProvider";
 import FieldHarvestPanel from "@/components/FieldHarvestPanel";
 import FieldSowingLine from "@/components/FieldSowingLine";
 import GroupNameField from "@/components/GroupNameField";
+import HarvestHoldNote from "@/components/HarvestHoldNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -243,6 +244,7 @@ export function FieldPanel({ subject, onSave, onDelete, onClose }: FieldPanelPro
             value={form.harvestDate}
             onChange={(event) => set({ harvestDate: event.target.value })}
           />
+          {field && <HarvestHoldNote field={field} day={form.harvestDate} expected />}
         </div>
 
         {/* Yield sits under the expected harvest date, for a field that exists: a

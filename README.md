@@ -27,6 +27,11 @@ server.
 - **Seed and varieties:** the variety, seed class and lot of each sowing, a
   seeding-rate calculator, each field's rotation, and the average yield of each
   variety.
+- **Wait before harvest:** each treatment keeps the waiting period on its label,
+  and the app warns when a harvest is planned or recorded too early. It also
+  lists the treatments still to be entered in the Ministry's grower's register
+  (Üretici Kayıt Defteri) and the days left. It is a reminder only: nothing is
+  sent to the Ministry's system.
 - **Weather:** current conditions and a 5-day forecast from OpenWeather.
 - **AI assistant:** answers questions using the farm's own records and drafts
   new records for a person to review and save. Works with Anthropic, OpenAI,

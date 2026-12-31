@@ -1,0 +1,30 @@
+{
+  "function": "carriedOutDay",
+  "$comment": "The day the form starts on when a plan is marked as carried out.",
+  "cases": [
+    {
+      "name": "the planned day once it has come",
+      "input": {
+        "planned": "2026-06-03",
+        "today": "2026-06-05"
+      },
+      "expected": "2026-06-03"
+    },
+    {
+      "name": "today for a plan that is still ahead",
+      "input": {
+        "planned": "2026-06-09",
+        "today": "2026-06-05"
+      },
+      "expected": "2026-06-05"
+    },
+    {
+      "name": "today for a plan with no day",
+      "input": {
+        "planned": "",
+        "today": "2026-06-05"
+      },
+      "expected": "2026-06-05"
+    }
+  ]
+}

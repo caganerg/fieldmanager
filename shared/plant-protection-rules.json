@@ -1,0 +1,6 @@
+{
+  "$comment": "What a regulation sets about recording crop protection, imported by src/lib/protection.ts. Only the figure the app counts with is here: which crops have to be recorded is a list the Ministry publishes and changes, so the person says it, and the wait between a spray and the harvest is on the product's label. 'source' is shown on screen beside the deadline, and 'checked' is the day the text was last read; articles 11 (6), 11 (7) and 15 (5) are where the three days are.",
+  "registryDays": 3,
+  "source": "Bitki Koruma Ürünlerinin Uygulanması ve Denetimine İlişkin Yönetmelik (Resmî Gazete 13.12.2025, 33106)",
+  "checked": "2026-12-31"
+}

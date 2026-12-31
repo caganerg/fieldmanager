@@ -22,7 +22,14 @@ import {
   methodLabel as irrigationMethodLabel,
   type IrrigationLog,
 } from "@/lib/irrigation";
-import { methodLabel, splitByStatus, type ProtectionLog } from "@/lib/protection";
+import {
+  clearDay,
+  harvestHold,
+  methodLabel,
+  seasonStart,
+  splitByStatus,
+  type ProtectionLog,
+} from "@/lib/protection";
 import { DRAFT_FENCE, MAX_DRAFTS } from "@/lib/record-draft";
 import { todayIso } from "@/lib/records";
 import { readDocument } from "@/lib/server/data-store";
@@ -57,6 +64,8 @@ const MAX_ANALYSES_PER_FIELD = 4;
 const MAX_FERTILIZER_LOGS = 20;
 const MAX_IRRIGATION_LOGS = 8;
 const MAX_PROTECTION_LOGS = 20;
+// Named per field in a question about harvest; the rest are counted.
+const MAX_UNKNOWN_WAITS = 5;
 const MAX_HARVEST_LOGS = 12;
 const MAX_SOWING_LOGS = 12;
 const MAX_VARIETIES = 20;
@@ -262,12 +271,20 @@ function describeAnalysis(analysis: Clean<SoilAnalysis>): string {
  * One treatment. The method is spelled out rather than left as a key, because
  * it is the thing the answer turns on: "Encarsia formosa" means something
  * different released as a beneficial than it would as a product name, and a
- * question about resistance or residue only applies to one of the two.
+ * question about resistance or residue only applies to one of the two. Who
+ * carried it out is left out: it is a person's name, and no answer turns on it.
  */
 function describeProtectionLog(log: Clean<ProtectionLog>): string {
   const parts = [`${methodLabel(log.method)}: ${log.agent || "unnamed"}`];
   if (log.target) parts.push(`against ${log.target}`);
   if (log.dose) parts.push(log.dose);
+  if (log.crop) parts.push(`on ${log.crop}`);
+  if (log.waitDays !== undefined) {
+    const clear = clearDay(log);
+    parts.push(`waiting period ${log.waitDays} days${clear && `, harvest from ${clear}`}`);
+  } else if (log.method === "chemical") {
+    parts.push("waiting period not recorded");
+  }
   const line = `- ${log.date || "undated"} — ${parts.join(", ")}`;
   return log.notes ? `${line}\n  note: ${log.notes}` : line;
 }
@@ -323,6 +340,37 @@ function sowingLines(scope: Scope): string[] {
   );
 }
 
+/**
+ * The fields whose harvest a treatment still holds, or may hold, as of `today`:
+ * the same sums as the harvest form's warning, so the two cannot disagree.
+ */
+function harvestHoldLines(scope: Scope, today: string): string[] {
+  const treatments = Map.groupBy(scope.protectionLogs, (log) => log.fieldId);
+  const sowings = Map.groupBy(scope.sowingLogs, (log) => log.fieldId);
+  const lines: string[] = [];
+  for (const field of scope.field ? [scope.field] : scope.fields) {
+    const sowingDays = (sowings.get(field.id) ?? []).map((log) => log.date);
+    if (field.plantDate) sowingDays.push(field.plantDate.slice(0, 10));
+    const { log, until, unknown } = harvestHold(treatments.get(field.id) ?? [], {
+      fieldId: field.id,
+      day: today,
+      seasonStart: seasonStart(sowingDays, today),
+    });
+    const parts: string[] = [];
+    if (log && until > today) {
+      parts.push(`not before ${until} (${clean(log).agent}, ${log.date}, ${log.waitDays} days)`);
+    }
+    if (unknown.length > 0) {
+      const names = unknown.slice(0, MAX_UNKNOWN_WAITS).map((entry) => `${clean(entry).agent} ${entry.date || "undated"}`);
+      const rest = unknown.length - names.length;
+      parts.push(`waiting period not recorded for ${names.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`);
+    }
+    if (parts.length > 0) lines.push(`- ${field.name}: ${parts.join("; ")}`);
+  }
+  if (lines.length <= MAX_FIELDS_LISTED) return lines;
+  return [...lines.slice(0, MAX_FIELDS_LISTED), `- and ${lines.length - MAX_FIELDS_LISTED} more fields`];
+}
+
 function varietyLines(scope: Scope): string[] {
   // Cleaned before they are compared: two names that read the same are one variety.
   return varietyYields(scope.farm.harvestLogs.map(clean))
@@ -359,7 +407,11 @@ const RECORD_KIND_NAMES: Record<RecordKind, string> = {
   harvest: "harvest records",
 };
 
-/** What each topic's sections below show; `general` shows counts of them all. */
+/**
+ * What each topic's sections below show; `general` shows counts of them all. A
+ * harvest question gets what the treatments say about the day and not the
+ * treatments, so they stay among what it was not shown.
+ */
 const SHOWN_KINDS: Record<Exclude<AssistantTopic, "general">, readonly RecordKind[]> = {
   fertilizer: ["soil", "irrigation", "fertilizer", "harvest"],
   soil: ["soil"],
@@ -396,7 +448,7 @@ function notShown(scope: Scope, topic: AssistantTopic): string {
 }
 
 /** The sections each topic reads, between the tags that mark them as data. */
-function recordSections(scope: Scope, topic: AssistantTopic): string[] {
+function recordSections(scope: Scope, topic: AssistantTopic, today: string): string[] {
   const { farm } = scope;
   const sections: string[] = [];
   const add = (title: string, lines: string[], emptyNote: string) =>
@@ -449,6 +501,11 @@ function recordSections(scope: Scope, topic: AssistantTopic): string[] {
         "HARVESTS (most recent first)",
         harvestLines(scope, MAX_HARVEST_LOGS),
         "No harvest has been recorded for this scope."
+      );
+      add(
+        "WAIT BEFORE HARVEST, FROM THE TREATMENTS CARRIED OUT",
+        harvestHoldLines(scope, today),
+        "No recorded treatment holds the harvest today."
       );
       analyses("LATEST SOIL ANALYSIS", MAX_ANALYSES_FOR_HARVEST);
       fertilization();
@@ -521,9 +578,9 @@ const TOPIC_RULES: Record<AssistantTopic, string> = {
     "The question is about fertilisation. Read the applications already made together with the latest soil analysis: the analysis says what the soil holds, the log says what has been added to it, and a recommendation has to account for both. The past harvests are there because the yield a field has given is what a dose is aimed at and what the crop took out of the soil.",
   soil: "The question is about soil analysis. The reports below carry each measurement with the band it falls in, using the classification the application itself displays.",
   protection:
-    "The question is about crop protection. The treatments are in two lists: what has been carried out, and what is only planned and has not happened yet. Never treat a planned treatment as done — if the answer depends on one going ahead, say so. Each entry says which approach was used — biological, meaning a beneficial organism was released, or chemical, meaning a product was sprayed — along with what was applied, what it was aimed at and at what dose. Both the product and the beneficial were typed by the grower, so treat the spelling as theirs and do not correct a name into a different one. Where a run of sprays repeats the same product against the same pest, resistance is worth raising; where a biological treatment is in play, say plainly if a chemical suggestion would undo it.",
+    "The question is about crop protection. The treatments are in two lists: what has been carried out, and what is only planned and has not happened yet. Never treat a planned treatment as done — if the answer depends on one going ahead, say so. Each entry says which approach was used — biological, meaning a beneficial organism was released, or chemical, meaning a product was sprayed — along with what was applied, what it was aimed at and at what dose. Both the product and the beneficial were typed by the grower, so treat the spelling as theirs and do not correct a name into a different one. Where a run of sprays repeats the same product against the same pest, resistance is worth raising; where a biological treatment is in play, say plainly if a chemical suggestion would undo it. The waiting period is the days the label asks for between the treatment and the harvest, as the grower typed it. Never supply one from your own knowledge: labels differ by product and crop and change, so where it is not recorded say that it has to be read on the label, and do not call a harvest safe.",
   harvest:
-    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and the weather is not recorded and pests and diseases are not in what you are shown, so say when the answer could lie there. A harvest names its variety where one was recorded; compare yields of the same crop only, and do not read a difference between fields or years as the variety's doing.",
+    "The question is about yield and harvest. Each harvest gives the weight, the area it came off and the yield in kg/da worked out from the two; the area is the one harvested, which can be less than the whole field. The fertilisation, the watering and the latest soil analysis of the same scope are below because they are what a change in yield is usually explained by — but a record does not prove a cause, and the weather is not recorded and pests and diseases are not in what you are shown, so say when the answer could lie there. A harvest names its variety where one was recorded; compare yields of the same crop only, and do not read a difference between fields or years as the variety's doing. If the question is when to harvest, the wait before harvest comes first: a day before the one given there is too early, and a treatment whose waiting period is not recorded means the day is not known until its label is read. Never supply a waiting period from your own knowledge.",
   sowing:
     "The question is about sowing, seed or variety. The sowings of this scope are its rotation, newest first, each with the variety, the seed class and the lot on the label where they were recorded. The average yields per variety are for the whole farm and rest on the number of harvests and fields given: with one or two, say that this is too little to choose a variety on. The seed rate is worked out as the application does it: kg/da = seeds per m² × thousand-grain weight in g ÷ 1000 ÷ (purity × germination, as fractions); ask for a figure that is missing rather than assuming it. What a variety is suited to, how resistant it is and what a regulation requires are not in these records, so say so and point to the breeder, the seed supplier or the provincial directorate.",
 };
@@ -552,7 +609,7 @@ function draftRules(scope: Scope): string {
     "Kinds and their keys:",
     `- irrigation: fieldId, date, areaSqm, waterM3, method (one of drip, sprinkler, furrow, pivot, other), nextDate`,
     `- fertilizer: fieldId, date, type (the product as the person named it), amountKgPerDa`,
-    `- protection: fieldId, date, status (applied or planned), method (chemical or biological), agent (the product or the released organism), target, dose (text, with its unit), notes`,
+    `- protection: fieldId, date, status (applied or planned), method (chemical or biological), agent (the product or the released organism), target, dose (text, with its unit), notes. The waiting period before harvest is not a key: the person types it in the form from the label`,
     `- harvest: fieldId, date, crop, areaSqm, and either totalKg or yieldKgPerDa`,
     `- sowing: fieldId, date, crop, variety, seedClass (one of ${SEED_CLASSES.join(", ")}), lotNo (as on the label), areaSqm, and either seedKg (the whole weight) or seedKgPerDa`,
     "Leave out every key the person did not give: the form fills in the rest, such as the whole field's area and today's date. Never guess a quantity, a product or a field. If it is unclear which field is meant, leave fieldId out and say so.",
@@ -586,6 +643,7 @@ export async function buildSystemPrompt(
 ): Promise<string> {
   const scope = scopeOf(await readDocument(), fieldId);
   const { field } = scope;
+  const today = options.today ?? todayIso();
 
   // What is standing in the field, or stood there last, matters to every topic.
   const sown = field && top(scope.sowingLogs, byNewestSowing, 1)[0];
@@ -600,8 +658,8 @@ export async function buildSystemPrompt(
     TOPIC_RULES[topic],
     // Every account is told the day, not only one that is offered drafts: how long
     // ago something was done is a question a viewer asks too.
-    `SCOPE\n${about}\nToday is ${options.today ?? todayIso()}.`,
-    `<records>\n${recordSections(scope, topic).join("\n\n")}\n</records>`,
+    `SCOPE\n${about}\nToday is ${today}.`,
+    `<records>\n${recordSections(scope, topic, today).join("\n\n")}\n</records>`,
     options.drafts ? draftRules(scope) : READ_ONLY_RULES,
   ].join("\n\n");
 }

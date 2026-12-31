@@ -34,6 +34,6 @@ test("today is the local calendar day, not the UTC one", () => {
 
 test("every module's new record starts on the local day", () => {
   expect(createSoilDraft("f1").sampleDate).toBe("2026-03-02");
-  expect(createProtectionDraft("f1").date).toBe("2026-03-02");
+  expect(createProtectionDraft("f1", "").date).toBe("2026-03-02");
   expect(createIrrigationDraft("f1", 0).date).toBe("2026-03-02");
 });

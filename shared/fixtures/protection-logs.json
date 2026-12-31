@@ -1,0 +1,297 @@
+{
+  "function": "sanitizeProtectionLogs",
+  "$comment": "The wait before harvest: absent is not recorded and 0 is a wait a label gives, so neither may be read as the other.",
+  "cases": [
+    {
+      "name": "a wait of 0 days is kept as one",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": 0
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "waitDays": 0,
+          "registry": ""
+        }
+      ]
+    },
+    {
+      "name": "no wait stays absent",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        }
+      ]
+    },
+    {
+      "name": "a null, a text and a negative wait are not recorded",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": "14"
+        },
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": -1
+        },
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": null
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        },
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        },
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        }
+      ]
+    },
+    {
+      "name": "a part of a day is a day, since cutting it would shorten the wait",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": 13.2
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "waitDays": 14,
+          "registry": ""
+        }
+      ]
+    },
+    {
+      "name": "a wait past the ceiling is cut to it",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "",
+          "waitDays": 1000000000.0
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "waitDays": 1000,
+          "registry": ""
+        }
+      ]
+    },
+    {
+      "name": "an unknown register state is not tracked",
+      "input": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": "sent"
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "fieldId": "f1",
+          "fieldName": "Kuzey",
+          "status": "applied",
+          "date": "2026-06-01",
+          "method": "chemical",
+          "agent": "Deltametrin 25 EC",
+          "target": "",
+          "dose": "",
+          "notes": "",
+          "crop": "Domates",
+          "applicator": "",
+          "registry": ""
+        }
+      ]
+    }
+  ]
+}

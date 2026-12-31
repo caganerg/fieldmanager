@@ -1,0 +1,140 @@
+{
+  "function": "pendingRegistry",
+  "$comment": "What is still to be entered in the grower's register on a day, soonest deadline first, with the deadline and how many are late. The regulation gives three days from the treatment.",
+  "cases": [
+    {
+      "name": "soonest first, undated last, and a plan is not in it",
+      "input": {
+        "today": "2026-06-05",
+        "logs": [
+          {
+            "id": "late",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          },
+          {
+            "id": "undated",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          },
+          {
+            "id": "plan",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "planned",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          },
+          {
+            "id": "done",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "entered"
+          },
+          {
+            "id": "old",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": ""
+          },
+          {
+            "id": "first",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-05-30",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          },
+          {
+            "id": "today",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-02",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          }
+        ]
+      },
+      "expected": {
+        "deadlines": [
+          [
+            "first",
+            "2026-06-02"
+          ],
+          [
+            "late",
+            "2026-06-04"
+          ],
+          [
+            "today",
+            "2026-06-05"
+          ],
+          [
+            "undated",
+            ""
+          ]
+        ],
+        "overdue": 2
+      }
+    }
+  ]
+}

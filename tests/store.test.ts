@@ -92,6 +92,12 @@ function farm() {
       {
         id: "p1", fieldId: "a", fieldName: "Full", status: "planned", date: "2026-06-01",
         method: "chemical", agent: "Sulphur", target: "Mildew", dose: "100 ml/da", notes: "",
+        crop: "Wheat", applicator: "Ada", waitDays: 0, registry: "pending",
+      },
+      {
+        id: "p2", fieldId: "a", fieldName: "Full", status: "applied", date: "2026-05-01",
+        method: "chemical", agent: "Copper", target: "", dose: "", notes: "",
+        crop: "", applicator: "", registry: "",
       },
     ],
     sowingLogs: [
@@ -320,6 +326,38 @@ test("a database from before fertilisation records carried a field id gains one"
   });
   expect(document.fields.map((entry) => entry.id)).toEqual(["f1", "f2", "f3"]);
   expect(document.revision).toBe(0);
+});
+
+test("a treatment from before waits were kept has none, and one of 0 days is not that", async () => {
+  // The file as 1.2.0 left it: every step but the last.
+  const file = path.join(directory, "fieldmanager.db");
+  const old = new Database(file);
+  const step = MIGRATIONS.findIndex((migration) => String(migration).includes("wait_days"));
+  expect(step).toBeGreaterThan(0);
+  for (const migration of MIGRATIONS.slice(0, step)) {
+    if (typeof migration === "string") old.run(migration);
+    else migration(old);
+  }
+  old.run(`PRAGMA user_version = ${step}`);
+  old.run(`INSERT INTO protection_logs
+    (id, position, field_id, field_name, status, date, method, agent, target, dose, notes)
+    VALUES ('old', 0, 'f1', 'Kuzey', 'applied', '2026-04-01', 'chemical', 'Kükürt', '', '', '')`);
+  old.close();
+
+  const [before] = (await readDocument()).protectionLogs;
+  expect(before).toEqual({
+    id: "old", fieldId: "f1", fieldName: "Kuzey", status: "applied", date: "2026-04-01",
+    method: "chemical", agent: "Kükürt", target: "", dose: "", notes: "",
+    crop: "", applicator: "", registry: "",
+  });
+  await saveData({ ...emptyData(), protectionLogs: [{ ...before, waitDays: 0 }] }, 0);
+  expect((await readDocument()).protectionLogs[0].waitDays).toBe(0);
+
+  // Asked for again, as after a trip back a version: it leaves what is there.
+  const again = new Database(file);
+  (MIGRATIONS[step] as (db: Database) => void)(again);
+  again.close();
+  expect((await readDocument()).protectionLogs[0].waitDays).toBe(0);
 });
 
 test("going back a version and forward again does not break the database", async () => {

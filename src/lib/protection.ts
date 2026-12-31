@@ -1,4 +1,14 @@
-import { compareDays, isoDay, readText, sanitizeRecords, todayIso } from "@/lib/records";
+import protectionRules from "../../shared/plant-protection-rules.json";
+import { addDays, daysBetween } from "@/lib/irrigation";
+import {
+  compareDays,
+  isoDay,
+  nameKey,
+  oneOf,
+  readText,
+  sanitizeRecords,
+  todayIso,
+} from "@/lib/records";
 import { t } from "@/lib/translations";
 
 /**
@@ -17,6 +27,15 @@ export type ProtectionMethod = (typeof PROTECTION_METHODS)[number];
 
 export const PROTECTION_STATUSES = ["planned", "applied"] as const;
 export type ProtectionStatus = (typeof PROTECTION_STATUSES)[number];
+
+/**
+ * Where a treatment stands with the Ministry's grower's register (Üretici Kayıt
+ * Defteri): still to be entered there, or entered. Blank is not tracked, which
+ * is what every record written before this was kept says, so an update does not
+ * open on a list of overdue ones.
+ */
+export const REGISTRY_STATES = ["pending", "entered"] as const;
+export type RegistryState = (typeof REGISTRY_STATES)[number];
 
 export interface ProtectionLog {
   id: string;
@@ -61,10 +80,34 @@ export interface ProtectionLog {
    */
   dose: string;
   notes: string;
+  /** What was growing, kept as text: the wait on a label is the crop's as well as the product's. */
+  crop: string;
+  /** Who carried it out, as the register asks. */
+  applicator: string;
+  /**
+   * The days the label asks for between this treatment and the harvest. Absent
+   * is not recorded, and 0 is a wait some labels give: reading one as the other
+   * would call a field safe on the strength of a blank.
+   */
+  waitDays?: number;
+  registry: RegistryState | "";
 }
 
 const MAX_TEXT = 200;
 const MAX_NAME = 128;
+export const MAX_WAIT_DAYS = 1000;
+
+/** Whole days; a part of a day is a day, since cutting it would shorten the wait. */
+function waitDays(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.min(Math.ceil(value), MAX_WAIT_DAYS);
+}
+
+/** The wait typed into a form: a blank is none, and so is what is no number. */
+export function typedWaitDays(text: string): number | undefined {
+  const typed = text.trim();
+  return typed === "" ? undefined : waitDays(Number(typed.replace(",", ".")));
+}
 
 /**
  * An unreadable method falls back to chemical. There is no neutral third state
@@ -97,6 +140,10 @@ export function sanitizeProtectionLogs(value: unknown): ProtectionLog[] {
     target: readText(source.target, MAX_NAME),
     dose: readText(source.dose, 64),
     notes: readText(source.notes, MAX_TEXT),
+    crop: readText(source.crop, MAX_NAME),
+    applicator: readText(source.applicator, MAX_NAME),
+    waitDays: waitDays(source.waitDays),
+    registry: oneOf<RegistryState | "">(source.registry, REGISTRY_STATES, ""),
   }));
 }
 
@@ -176,10 +223,170 @@ export function splitByStatus(logs: ProtectionLog[]): ProtectionSplit {
   };
 }
 
-/** The form state. */
-export type ProtectionDraft = Omit<ProtectionLog, "id" | "fieldName">;
+// ---------------------------------------------------- the wait before harvest
 
-export function createDraft(fieldId: string): ProtectionDraft {
+/**
+ * The first day the crop may be harvested after this treatment; blank when the
+ * day or the wait is not recorded. The wait is counted in whole days, so a
+ * treatment on the 1st with 14 days allows the harvest on the 15th.
+ */
+export function clearDay(log: { date: string; waitDays?: number }): string {
+  return log.waitDays === undefined ? "" : addDays(log.date, log.waitDays);
+}
+
+export interface HarvestHold {
+  /** The treatment that holds the harvest longest, when one has a wait recorded. */
+  log: ProtectionLog | undefined;
+  /** The first day that one allows; blank without one. */
+  until: string;
+  /**
+   * Treatments that do not say when the harvest may follow: this season's
+   * chemical ones without a wait, and any that has a wait and no day to count from.
+   */
+  unknown: ProtectionLog[];
+}
+
+/**
+ * What the treatments carried out on a field say about harvesting it on `day`.
+ *
+ * Only what was done by that day counts: a harvest is not held by a spray that
+ * came after it, and a plan has not happened. A missing wait is never read as
+ * none, but it is asked about for this season alone (`seasonStart`), or every
+ * record from before waits were kept would be a warning nobody can use. A wait
+ * that is known runs out by itself and needs no such limit.
+ */
+export function harvestHold(
+  logs: ProtectionLog[],
+  { fieldId, day, seasonStart }: { fieldId: string; day: string; seasonStart: string }
+): HarvestHold {
+  const hold: HarvestHold = { log: undefined, until: "", unknown: [] };
+  if (fieldId === "") return hold;
+  for (const log of logs) {
+    if (log.fieldId !== fieldId || log.status !== "applied" || log.date > day) continue;
+    const clear = clearDay(log);
+    if (clear === "") {
+      const isUnknown =
+        log.waitDays !== undefined ||
+        (log.method === "chemical" && (log.date === "" || log.date >= seasonStart));
+      if (isUnknown) hold.unknown.push(log);
+    } else if (clear > hold.until) {
+      hold.until = clear;
+      hold.log = log;
+    }
+  }
+  hold.unknown.sort(byNewestTreatment);
+  return hold;
+}
+
+const YEAR_DAYS = 365;
+
+/**
+ * When the crop standing on `day` was started: the field's latest sowing by
+ * then, or a year back for a field that has none, such as an orchard.
+ */
+export function seasonStart(sowingDays: string[], day: string): string {
+  const sown = sowingDays.filter((sowing) => sowing !== "" && sowing <= day);
+  return sown.length > 0 ? sown.reduce((a, b) => (a > b ? a : b)) : addDays(day, -YEAR_DAYS);
+}
+
+// ------------------------------------------------------- the grower's register
+
+/** What the regulation allows, and where it says so. */
+export const REGISTRY_RULE = { days: protectionRules.registryDays, source: protectionRules.source };
+
+export function registryDeadline(log: { date: string }): string {
+  return addDays(log.date, REGISTRY_RULE.days);
+}
+
+/**
+ * The treatments that still have to be entered in the register, the one whose
+ * time runs out first at the top. Only what was carried out: a plan has nothing
+ * to enter yet. A field that has been deleted keeps its records here, because
+ * what was sprayed still has to be entered, and a row can be marked as done.
+ */
+export function pendingRegistry(logs: ProtectionLog[]): ProtectionLog[] {
+  return logs
+    .filter((log) => log.status === "applied" && log.registry === "pending")
+    .sort(bySoonestPlanned);
+}
+
+/** How many of those are past their day. */
+export function overdueRegistry(pending: ProtectionLog[], today: string): number {
+  return pending.filter((log) => (daysBetween(today, registryDeadline(log)) ?? 0) < 0).length;
+}
+
+// --------------------------------------------------- what the last record says
+
+function newestWhere(
+  logs: ProtectionLog[],
+  matches: (log: ProtectionLog) => boolean
+): ProtectionLog | undefined {
+  return logs.filter(matches).sort(byNewestTreatment)[0];
+}
+
+/**
+ * The wait last recorded for the same product on the same crop. Both have to be
+ * named: one product's label gives another wait for another crop. It is offered
+ * beside the empty input and not filled in: a label changes, and a figure nobody
+ * typed would be saved as one somebody had read.
+ */
+export function lastWaitDays(logs: ProtectionLog[], agent: string, crop: string): number | undefined {
+  const product = nameKey(agent);
+  const grown = nameKey(crop);
+  if (product === "" || grown === "") return undefined;
+  return newestWhere(
+    logs,
+    (log) =>
+      log.waitDays !== undefined && nameKey(log.agent) === product && nameKey(log.crop) === grown
+  )?.waitDays;
+}
+
+/**
+ * Whether a new record of this crop starts out as one to enter: it does when the
+ * crop's last one was. Which crops the register is compulsory for is published
+ * by the Ministry and changes, so it is the person who says it, once per crop.
+ * By method as well, or one release of a beneficial that nobody tracks would
+ * turn the reminder off for the sprays after it. A plan does not count: it is
+ * often the newest record, and was made before there was anything to enter.
+ */
+export function defaultRegistry(
+  logs: ProtectionLog[],
+  { crop, method }: { crop: string; method: ProtectionMethod }
+): RegistryState | "" {
+  const grown = nameKey(crop);
+  if (grown === "") return "";
+  const last = newestWhere(
+    logs,
+    (log) => log.status === "applied" && log.method === method && nameKey(log.crop) === grown
+  );
+  return last && last.registry !== "" ? "pending" : "";
+}
+
+/**
+ * Whether a treatment could not have been carried out on this day: one still to
+ * come, or no day at all, since a date input lets a year of five digits through.
+ */
+export function isImpossibleDay(day: string, today: string): boolean {
+  return day !== "" && (isoDay(day) !== day || day > today);
+}
+
+/** The day a plan was carried out, to start from: the planned one, unless it is still ahead. */
+export function carriedOutDay(plannedDay: string, today: string): string {
+  return plannedDay !== "" && plannedDay < today ? plannedDay : today;
+}
+
+// ------------------------------------------------------------------- the form
+
+/**
+ * The form state. The wait is the text that was typed: a blank is not a zero. The
+ * register is null until somebody says, and then follows the crop's last record.
+ */
+export type ProtectionDraft = Omit<ProtectionLog, "id" | "fieldName" | "waitDays" | "registry"> & {
+  wait: string;
+  registry: RegistryState | "" | null;
+};
+
+export function createDraft(fieldId: string, crop: string): ProtectionDraft {
   return {
     fieldId,
     date: todayIso(),
@@ -189,5 +396,9 @@ export function createDraft(fieldId: string): ProtectionDraft {
     target: "",
     dose: "",
     notes: "",
+    crop,
+    applicator: "",
+    wait: "",
+    registry: null,
   };
 }

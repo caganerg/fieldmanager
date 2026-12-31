@@ -1,0 +1,201 @@
+{
+  "function": "defaultRegistry",
+  "$comment": "Whether a new record starts out as one to enter: it follows the last one of the same crop and method.",
+  "cases": [
+    {
+      "name": "the crop's last one was entered, so the next is to be",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "entered"
+          }
+        ],
+        "crop": "DOMATES ",
+        "method": "chemical"
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "the last one was not tracked",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "entered"
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-09",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": ""
+          }
+        ],
+        "crop": "Domates",
+        "method": "chemical"
+      },
+      "expected": ""
+    },
+    {
+      "name": "an untracked plan, newer than every spray, says nothing",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "entered"
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "planned",
+            "date": "2026-06-09",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": ""
+          }
+        ],
+        "crop": "Domates",
+        "method": "chemical"
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "an untracked release does not turn it off for sprays",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-09",
+            "method": "biological",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": ""
+          }
+        ],
+        "crop": "Domates",
+        "method": "chemical"
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "another crop says nothing",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "pending"
+          }
+        ],
+        "crop": "Buğday",
+        "method": "chemical"
+      },
+      "expected": ""
+    },
+    {
+      "name": "nor does a blank one",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "",
+            "applicator": "",
+            "registry": "pending"
+          }
+        ],
+        "crop": "",
+        "method": "chemical"
+      },
+      "expected": ""
+    }
+  ]
+}

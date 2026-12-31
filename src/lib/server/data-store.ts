@@ -160,6 +160,22 @@ export const MIGRATIONS: readonly Migration[] = [
       db.run(`ALTER TABLE harvest_logs ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
     }
   },
+  // The wait before harvest and the grower's register on a treatment. The wait
+  // may be NULL, which is not recorded: 0 is a wait a label can give. The rest
+  // have a default because a version that predates them writes records without.
+  (db) => {
+    const columns = db.query("PRAGMA table_info(protection_logs)").all() as { name: string }[];
+    const added = {
+      crop: "TEXT NOT NULL DEFAULT ''",
+      applicator: "TEXT NOT NULL DEFAULT ''",
+      wait_days: "INTEGER",
+      registry: "TEXT NOT NULL DEFAULT ''",
+    };
+    for (const [name, type] of Object.entries(added)) {
+      if (columns.some((column) => column.name === name)) continue;
+      db.run(`ALTER TABLE protection_logs ADD COLUMN ${name} ${type}`);
+    }
+  },
 ];
 
 interface Slice<K extends keyof FieldData> {
@@ -205,6 +221,7 @@ const SLICES = [
     table: "protection_logs",
     properties: [
       "id", "fieldId", "fieldName", "status", "date", "method", "agent", "target", "dose", "notes",
+      "crop", "applicator", "waitDays", "registry",
     ],
   } satisfies Slice<"protectionLogs">,
   {

@@ -1,0 +1,29 @@
+{
+  "function": "seasonStart",
+  "$comment": "Since when a missing wait is asked about: the sowing the crop on that day grew from, or a year back.",
+  "cases": [
+    {
+      "name": "the latest sowing by the day",
+      "input": {
+        "sowingDays": [
+          "2025-10-12",
+          "2026-04-20",
+          "2026-06-25"
+        ],
+        "day": "2026-06-05"
+      },
+      "expected": "2026-04-20"
+    },
+    {
+      "name": "a field that was never sown, or only later",
+      "input": {
+        "sowingDays": [
+          "",
+          "2026-06-25"
+        ],
+        "day": "2026-06-05"
+      },
+      "expected": "2025-06-05"
+    }
+  ]
+}

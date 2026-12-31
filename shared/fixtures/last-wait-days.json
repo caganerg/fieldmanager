@@ -1,0 +1,115 @@
+{
+  "function": "lastWaitDays",
+  "$comment": "The wait offered beside an empty input: the newest record of the same product on the same crop that has one, or null.",
+  "cases": [
+    {
+      "name": "the newest one, whatever the case and spacing",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "",
+            "waitDays": 7
+          },
+          {
+            "id": "b",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-09",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "",
+            "waitDays": 0
+          },
+          {
+            "id": "c",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-10",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": ""
+          }
+        ],
+        "agent": " deltametrin  25 ec",
+        "crop": "DOMATES"
+      },
+      "expected": 0
+    },
+    {
+      "name": "another crop has another wait",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "Domates",
+            "applicator": "",
+            "registry": "",
+            "waitDays": 7
+          }
+        ],
+        "agent": "Deltametrin 25 EC",
+        "crop": "Biber"
+      },
+      "expected": null
+    },
+    {
+      "name": "without a crop there is nothing to compare",
+      "input": {
+        "logs": [
+          {
+            "id": "a",
+            "fieldId": "f1",
+            "fieldName": "Kuzey",
+            "status": "applied",
+            "date": "2026-06-01",
+            "method": "chemical",
+            "agent": "Deltametrin 25 EC",
+            "target": "",
+            "dose": "",
+            "notes": "",
+            "crop": "",
+            "applicator": "",
+            "registry": "",
+            "waitDays": 7
+          }
+        ],
+        "agent": "Deltametrin 25 EC",
+        "crop": ""
+      },
+      "expected": null
+    }
+  ]
+}

@@ -110,6 +110,8 @@ export const t = {
     plannedTreatments: "Planlı ilaçlama",
     nextIrrigation: "Sonraki sulama",
     none: "Yok",
+    registry: "ÜKD bekleyen",
+    registryOverdue: "{n} · {late} gecikti",
   },
 
   // Written into the activity log, which is stored as text.
@@ -312,6 +314,45 @@ export const t = {
     lastTitle: "Son uygulama",
     totalTreatments: "Uygulanan",
     biologicalShare: "Biyolojik",
+
+    crop: "Ürün",
+    cropPlaceholder: "Örn. domates",
+    applicator: "Uygulayan kişi",
+    applicatorPlaceholder: "Ad soyad",
+
+    // The days between the last treatment and the harvest, as the label gives them.
+    wait: "Bekleme süresi (gün)",
+    waitPlaceholder: "Örn. 14",
+    waitHint: "Etikette yazan, son ilaçlama ile hasat arası süre.",
+    waitLast: "Son kayıt: {n} gün",
+    waitFromLast: "Aynı ilaç ve ürünün son kaydındaki süre. Etiketten kontrol edin.",
+    waitMissing: "Bekleme süresi girilmedi",
+    clearFrom: "En erken hasat {date}",
+    beyondHarvest: "Beklenen hasat {harvest}, ancak bu ilaçtan sonra en erken {date} günü hasat edilebilir.",
+    holdUntil: "{agent} nedeniyle en erken hasat {date}.",
+    holdUnknown: "{n} ilacın bekleme süresi girilmemiş; en erken hasat günü kesin değil.",
+    harvestTooEarly: "Seçilen gün hasat için erken.",
+    futureApplied: "Uygulanmış bir kayıt için bugünü veya geçmiş bir günü girin.",
+
+    // The Ministry's grower's register. This app does not write to it.
+    registry: "Üretici Kayıt Defteri (ÜKD)",
+    registryStates: {
+      pending: "Girilecek",
+      entered: "Girildi",
+    },
+    registryUntracked: "Takip edilmiyor",
+    registryTitle: "ÜKD'ye girilecekler",
+    registryBadge: "ÜKD: {state}",
+    registryNote: "Uygulamadan sonra en geç {n} gün içinde Bakanlık sistemine girilir. Burası yalnızca hatırlatır, sisteme kayıt göndermez. Kaynak: {source}",
+    markEntered: "Sisteme girildi",
+    noDate: "Tarih yok",
+    lastDay: "Bugün son gün",
+    daysLeft: "{n} gün kaldı",
+
+    edit: "Kaydı tamamla",
+    editSave: "Kaydet",
+    editApply: "Uygulandı olarak kaydet",
+    editCancel: "Vazgeç",
   },
 
   // Fertilization module
